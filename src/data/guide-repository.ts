@@ -1,4 +1,5 @@
 // TODO: Validate
+
 import type { AccountSettingsRepository } from "./account-settings-repository";
 import { ChannelSearchAndShowFilter } from "./channel-search-and-show-filter";
 import { type CachedGuide, GuideCache } from "./guide-cache";
@@ -17,6 +18,7 @@ import {
   type OrderSeeds,
 } from "./models";
 import { channelListQuery, PagedChannelList } from "./paged-channel-list";
+import { hidePotentialDuplicateEpisodes } from "./potential-duplicate-episodes";
 import type { StreamChannelerApi } from "./stream-channeler-api";
 import { ConcurrencyLimitedQueue, SerialTaskQueue } from "./task-queues";
 
@@ -35,6 +37,10 @@ export class GuideRepository {
   private readonly backgroundWriteQueue = new SerialTaskQueue();
   private readonly guideCache = new GuideCache(this.backgroundWriteQueue);
   private readonly channelsById = new Map<string, GuideChannel>();
+  private readonly loadedChannelToShownChannel = new WeakMap<
+    GuideChannel,
+    { settingsKey: string; shownChannel: GuideChannel }
+  >();
   private readonly listeners = new Set<GuideChangeListener>();
   private readonly channelIdToRunningAction = new Map<string, ChannelEpisodesAction>();
   private readonly channelIdToFailedAction = new Map<string, ChannelEpisodesAction>();
@@ -71,13 +77,35 @@ export class GuideRepository {
   channelsIn(channelList: PagedChannelList): GuideChannel[] {
     return [...channelList.channelIds].flatMap((channelId) => {
       const listedChannel = this.channelsById.get(channelId);
-      return listedChannel === undefined ? [] : [listedChannel];
+      return listedChannel === undefined ? [] : [this.shownChannel(listedChannel)];
     });
   }
 
   // TODO: Validate
   findChannel(channelId: string): GuideChannel | null {
-    return this.channelsById.get(channelId) ?? null;
+    const foundChannel = this.channelsById.get(channelId);
+    return foundChannel === undefined ? null : this.shownChannel(foundChannel);
+  }
+
+  // TODO: Validate
+  /**
+   * Returns the channel without the videos the duplicate episode settings hide. The result is kept for each loaded
+   * channel and settings, so the guide gets the same channel object until either changes.
+   */
+  private shownChannel(loadedChannel: GuideChannel): GuideChannel {
+    const potentialDuplicateEpisodeSettings = {
+      showsPotentialDuplicateEpisodes: this.preferences.showsPotentialDuplicateEpisodes,
+      subDubChoice: this.preferences.appliedSubDubChoice,
+    };
+    const settingsKey = `${potentialDuplicateEpisodeSettings.showsPotentialDuplicateEpisodes}|${potentialDuplicateEpisodeSettings.subDubChoice}`;
+    const cachedShownChannel = this.loadedChannelToShownChannel.get(loadedChannel);
+    if (cachedShownChannel?.settingsKey === settingsKey) return cachedShownChannel.shownChannel;
+    const shownChannel = {
+      ...loadedChannel,
+      videos: hidePotentialDuplicateEpisodes(loadedChannel.videos, potentialDuplicateEpisodeSettings),
+    };
+    this.loadedChannelToShownChannel.set(loadedChannel, { settingsKey, shownChannel });
+    return shownChannel;
   }
 
   // TODO: Validate

@@ -71,6 +71,7 @@ describe("cachedGuideFromStoredValue", () => {
                   airDate: "2020-01-09",
                 },
               },
+              linkedTmdbEpisodeId: "tmdb-episode-1",
             },
           ],
           imageUrl: "https://image/channel",

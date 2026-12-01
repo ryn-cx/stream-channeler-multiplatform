@@ -7,8 +7,10 @@ import {
 } from "../../data/local-app-storage";
 import {
   ALL_EPISODE_TITLE_CHOICES,
+  ALL_SUB_DUB_CHOICES,
   type EpisodeTitleChoice,
   type SourcePreferenceWithEpisodeCount,
+  type SubDubChoice,
 } from "../../data/models";
 import type { AutoplayCheck } from "../../playback/autoplay-check";
 import { stopAnnouncement } from "../../playback/up-next-announcer";
@@ -55,6 +57,18 @@ const EPISODE_TITLES_NOTE =
   "Choose which titles episodes show. TMDB + Source Differences also shows the streaming site's version of a line " +
   "when it is different, and Source + TMDB Differences does the reverse. Saved on this device only.";
 
+const SUB_DUB_CHOICE_LABELS: Record<SubDubChoice, string> = {
+  BOTH: "Allow Dub/Sub: Both",
+  SUB: "Allow Dub/Sub: Sub",
+  DUB: "Allow Dub/Sub: Dub",
+};
+const DUPLICATE_EPISODES_NOTE =
+  "When Show Potentially Duplicate Episodes is off, an episode is hidden when the episode just before it is on the " +
+  "same site, is linked to the same TMDB episode, and has the same name on that site. Subtitled and dubbed versions " +
+  "are not counted as duplicates. Allow Dub/Sub picks which version to show when a site lists an episode both " +
+  "subtitled and dubbed, and an episode with no other version is always shown. Allow Dub/Sub only applies while " +
+  "signed in. Saved on this device only.";
+
 /** A switch's position. MIXED is for a switch covering several websites whose settings differ. */
 type SwitchState = boolean | "MIXED";
 
@@ -74,6 +88,8 @@ export class SettingsView implements AppView {
   private readonly guideSourceLogosButton: HTMLButtonElement;
   private readonly guideVideosSizedByTextButton: HTMLButtonElement;
   private readonly episodeTitleChoiceButtons: [EpisodeTitleChoice, HTMLButtonElement][];
+  private readonly potentialDuplicateEpisodesButton: HTMLButtonElement;
+  private readonly subDubChoiceButtons: [SubDubChoice, HTMLButtonElement][];
   private readonly guideDetailsHeightInput: HTMLInputElement;
   private readonly zoomInput: HTMLInputElement;
   private readonly accountButton: HTMLButtonElement;
@@ -146,6 +162,11 @@ export class SettingsView implements AppView {
       episodeTitleChoice,
       settingButton(() => this.chooseEpisodeTitleChoice(episodeTitleChoice)),
     ]);
+    this.potentialDuplicateEpisodesButton = settingButton(() => this.togglePotentialDuplicateEpisodes());
+    this.subDubChoiceButtons = ALL_SUB_DUB_CHOICES.map((subDubChoice) => [
+      subDubChoice,
+      settingButton(() => this.chooseSubDubChoice(subDubChoice)),
+    ]);
     this.guideDetailsHeightInput = numberSettingInput(
       5,
       60,
@@ -204,6 +225,10 @@ export class SettingsView implements AppView {
       sectionHeading("Episode Titles"),
       ...this.episodeTitleChoiceButtons.map(([, episodeTitleChoiceButton]) => episodeTitleChoiceButton),
       textLabel(EPISODE_TITLES_NOTE, "settings-note"),
+      sectionHeading("Duplicate Episodes"),
+      this.potentialDuplicateEpisodesButton,
+      ...this.subDubChoiceButtons.map(([, subDubChoiceButton]) => subDubChoiceButton),
+      textLabel(DUPLICATE_EPISODES_NOTE, "settings-note"),
       sectionHeading("Browser"),
       textLabel(BROWSER_AUTOPLAY_NOTE, "settings-note"),
       textLabel(upNextSpeechNote(), "settings-note"),
@@ -1082,6 +1107,18 @@ export class SettingsView implements AppView {
         preferences.episodeTitleChoice === episodeTitleChoice,
       );
     }
+    writeSwitchSettingRow(
+      this.potentialDuplicateEpisodesButton,
+      "Show Potentially Duplicate Episodes",
+      preferences.showsPotentialDuplicateEpisodes,
+    );
+    for (const [subDubChoice, subDubChoiceButton] of this.subDubChoiceButtons) {
+      writeChoiceSettingRow(
+        subDubChoiceButton,
+        SUB_DUB_CHOICE_LABELS[subDubChoice],
+        preferences.subDubChoice === subDubChoice,
+      );
+    }
     writeNumberInputValue(this.minimumVideoMinutesInput, preferences.minimumVideoMinutes);
     writeNumberInputValue(this.guideDetailsHeightInput, preferences.guideDetailsHeightPercent);
     writeNumberInputValue(this.zoomInput, preferences.zoomPercent);
@@ -1139,6 +1176,18 @@ export class SettingsView implements AppView {
   // TODO: Validate
   private toggleGuideVideosSizedByText(): void {
     this.app.preferences.sizesGuideVideosByText = !this.app.preferences.sizesGuideVideosByText;
+    this.renderSettings();
+  }
+
+  // TODO: Validate
+  private togglePotentialDuplicateEpisodes(): void {
+    this.app.preferences.showsPotentialDuplicateEpisodes = !this.app.preferences.showsPotentialDuplicateEpisodes;
+    this.renderSettings();
+  }
+
+  // TODO: Validate
+  private chooseSubDubChoice(subDubChoice: SubDubChoice): void {
+    this.app.preferences.subDubChoice = subDubChoice;
     this.renderSettings();
   }
 

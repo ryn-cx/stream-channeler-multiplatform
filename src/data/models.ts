@@ -20,6 +20,8 @@ export interface GuideVideo {
   description: string | null;
   /** TMDB's and the source website's titles, or null when the episode is not linked to TMDB. */
   episodeTitleVersions: EpisodeTitleVersions | null;
+  /** The TMDB episode the episode is linked to, or null when it is not linked to TMDB. */
+  linkedTmdbEpisodeId: string | null;
 }
 
 /** One website's version of an episode's titles. */
@@ -165,6 +167,11 @@ export const ALL_EPISODE_TITLE_CHOICES: EpisodeTitleChoice[] = [
   "TMDB",
   "SOURCE",
 ];
+
+/** Which version the guide shows when a website lists an episode both subtitled and dubbed. */
+export type SubDubChoice = "BOTH" | "SUB" | "DUB";
+
+export const ALL_SUB_DUB_CHOICES: SubDubChoice[] = ["BOTH", "SUB", "DUB"];
 
 export const GUIDE_SCOPE_QUERY_VALUES: Record<GuideScope, string> = {
   PUBLIC: "public",

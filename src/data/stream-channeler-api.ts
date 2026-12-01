@@ -517,6 +517,7 @@ function guideVideo(
     titleId: requiredString(seasonJson, "title_id"),
     description: optionalString(episodeJson, "description"),
     episodeTitleVersions,
+    linkedTmdbEpisodeId: episodeTitleVersions === null ? null : optionalString(episodeJson, "tmdb_record_episode_id"),
   };
 }
 

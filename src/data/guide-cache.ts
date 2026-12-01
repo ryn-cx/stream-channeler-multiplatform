@@ -131,6 +131,7 @@ function cachedGuideVideo(cachedVideoJson: JsonObject): GuideVideo {
     titleId: optionalString(cachedVideoJson, "titleId"),
     description: optionalString(cachedVideoJson, "description"),
     episodeTitleVersions: cachedEpisodeTitleVersions(cachedVideoJson),
+    linkedTmdbEpisodeId: optionalString(cachedVideoJson, "linkedTmdbEpisodeId"),
   };
 }
 
