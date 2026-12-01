@@ -23,10 +23,13 @@ jobs:
 
       - run: npm ci
 
-      # Userscript managers only install an update when @version goes up, so a release whose tag does not match
-      # package.json's version would never reach installed copies.
-      - name: Check that the release tag matches package.json
-        run: test "${{ github.event.release.tag_name }}" = "v$(node -p "require('./package.json').version")"
+      # The userscript's @version comes from package.json, and userscript managers only install an update when
+      # @version goes up. Building with the release tag's version means a release does not need package.json bumped
+      # by hand first. The sync-version workflow commits the same version to main afterwards.
+      - name: Set the version from the release tag
+        env:
+          RELEASE_TAG_NAME: ${{ github.event.release.tag_name }}
+        run: npm version "${RELEASE_TAG_NAME#v}" --no-git-tag-version --allow-same-version
 
       - run: npm run build
 
