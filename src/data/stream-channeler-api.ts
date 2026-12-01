@@ -244,9 +244,14 @@ export class StreamChannelerApi {
   }
 
   // TODO: Validate
-  async fetchChannelVideos(channelId: string, episodeSeed: number | null, videoOffset = 0): Promise<GuideVideosPage> {
+  async fetchChannelVideos(
+    channelId: string,
+    episodeSeed: number | null,
+    videoOffset = 0,
+    videoLimit = 20,
+  ): Promise<GuideVideosPage> {
     const channelVideosQuery: [string, string][] = [
-      ["limit", String(20)],
+      ["limit", String(videoLimit)],
       ["offset", String(videoOffset)],
     ];
     if (episodeSeed !== null) channelVideosQuery.push(["randomSeed", String(episodeSeed)]);
