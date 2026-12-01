@@ -1,5 +1,5 @@
 // TODO: Validate
-import type { GuideVideo } from "../../data/models";
+import type { EpisodeTitleChoice, GuideVideo } from "../../data/models";
 import type { ImageLoader } from "../common/image-loader";
 import type { RemoteAction } from "../common/remote-input";
 import {
@@ -72,6 +72,7 @@ export class GuideGridView {
   private emptyMessageValue = "";
   private isCondensedValue = false;
   private showsSourceLogosValue = true;
+  private episodeTitleChoiceValue: EpisodeTitleChoice = "TMDB_WITH_SOURCE_DIFFERENCES";
 
   // TODO: Validate
   constructor(listener: GuideGridListener, imageLoader: ImageLoader) {
@@ -142,8 +143,20 @@ export class GuideGridView {
   }
 
   // TODO: Validate
-  videoTextFittingMinutes(video: GuideVideo, isCondensed: boolean, showsSourceLogos: boolean): number {
-    return this.renderer.videoTextFittingMinutes(video, isCondensed, showsSourceLogos);
+  set episodeTitleChoice(episodeTitleChoice: EpisodeTitleChoice) {
+    if (this.episodeTitleChoiceValue === episodeTitleChoice) return;
+    this.episodeTitleChoiceValue = episodeTitleChoice;
+    this.invalidate();
+  }
+
+  // TODO: Validate
+  videoTextFittingMinutes(
+    video: GuideVideo,
+    isCondensed: boolean,
+    showsSourceLogos: boolean,
+    episodeTitleChoice: EpisodeTitleChoice,
+  ): number {
+    return this.renderer.videoTextFittingMinutes(video, isCondensed, showsSourceLogos, episodeTitleChoice);
   }
 
   // TODO: Validate
@@ -736,6 +749,7 @@ export class GuideGridView {
       emptyMessage: this.emptyMessageValue,
       isCondensed: this.isCondensedValue,
       showsSourceLogos: this.showsSourceLogosValue,
+      episodeTitleChoice: this.episodeTitleChoiceValue,
     });
   }
 }

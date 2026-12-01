@@ -7,6 +7,8 @@ export interface GuideVideo {
   subtitle: string;
   url: string | null;
   durationSeconds: number | null;
+  /** The episode's own air date, which is TMDB's when the episode is linked to TMDB. */
+  airDate: string | null;
   thumbnailUrl: string | null;
   faviconUrl: string | null;
   sourceKey: string;
@@ -16,6 +18,25 @@ export interface GuideVideo {
   watchId: string | null;
   titleId: string | null;
   description: string | null;
+  /** TMDB's and the source website's titles, or null when the episode is not linked to TMDB. */
+  episodeTitleVersions: EpisodeTitleVersions | null;
+}
+
+/** One website's version of an episode's titles. */
+export interface EpisodeTitles {
+  titleName: string | null;
+  seasonNumber: number | null;
+  seasonName: string | null;
+  episodeNumber: number | null;
+  episodeName: string | null;
+  durationSeconds: number | null;
+  airDate: string | null;
+}
+
+export interface EpisodeTitleVersions {
+  isMovie: boolean;
+  tmdbTitles: EpisodeTitles;
+  sourceTitles: EpisodeTitles;
 }
 
 export interface GuideChannel {
@@ -135,6 +156,15 @@ export type AfterVideoEnds = "PLAY_NEXT_VIDEO" | "RETURN_TO_GUIDE";
 export type GuideScope = "PUBLIC" | "FAVORITES" | "OWNED";
 
 export const ALL_GUIDE_SCOPES: GuideScope[] = ["PUBLIC", "FAVORITES", "OWNED"];
+
+export type EpisodeTitleChoice = "TMDB_WITH_SOURCE_DIFFERENCES" | "SOURCE_WITH_TMDB_DIFFERENCES" | "TMDB" | "SOURCE";
+
+export const ALL_EPISODE_TITLE_CHOICES: EpisodeTitleChoice[] = [
+  "TMDB_WITH_SOURCE_DIFFERENCES",
+  "SOURCE_WITH_TMDB_DIFFERENCES",
+  "TMDB",
+  "SOURCE",
+];
 
 export const GUIDE_SCOPE_QUERY_VALUES: Record<GuideScope, string> = {
   PUBLIC: "public",

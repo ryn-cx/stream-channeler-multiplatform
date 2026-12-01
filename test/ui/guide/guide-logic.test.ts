@@ -18,6 +18,7 @@ function video(
     subtitle: "",
     url,
     durationSeconds,
+    airDate: null,
     thumbnailUrl: null,
     faviconUrl: null,
     sourceKey: "Netflix",
@@ -27,6 +28,7 @@ function video(
     watchId: null,
     titleId: null,
     description: null,
+    episodeTitleVersions: null,
   };
 }
 

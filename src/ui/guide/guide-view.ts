@@ -1,5 +1,12 @@
 // TODO: Validate
 
+import tmdbLogoSvgDataUrl from "../../assets/tmdb-short.svg";
+import {
+  type DetailPanelEpisodeTitleLines,
+  type DetailPanelTitleLine,
+  detailPanelEpisodeTitleLines,
+  guideButtonEpisodeTitles,
+} from "../../data/episode-titles";
 import type { StoredValueKey } from "../../data/local-app-storage";
 import {
   type ChannelRefreshSettings,
@@ -29,6 +36,7 @@ import {
 import type { AppView } from "../common/app-view";
 import { showActionMenu, showDialog, showErrorPopup } from "../common/dialogs";
 import { clickFocusedElement, moveFocusAmong, type RemoteAction } from "../common/remote-input";
+import { scrollTextIfOverflowing } from "../common/scrolling-text";
 import { actionButton, setShown, textInput, textLabel } from "../common/ui";
 import { UpNextView } from "../upnext/up-next-view";
 import { type GuideGridListener, GuideGridView } from "./guide-grid-view";
@@ -48,9 +56,10 @@ export class GuideView implements AppView, GuideGridListener {
   private readonly detailChannelNameText: HTMLDivElement;
   private readonly detailTitleText: HTMLDivElement;
   private readonly detailSubtitleText: HTMLDivElement;
-  private readonly detailTimingText: HTMLDivElement;
+  private readonly detailEpisodeLinesColumn: HTMLDivElement;
+  private readonly detailAiredText: HTMLDivElement;
+  private readonly detailAiringTimeAndDurationText: HTMLDivElement;
   private readonly detailSourceFaviconImage: HTMLImageElement;
-  private readonly detailSourceText: HTMLDivElement;
   private readonly detailActionHintText: HTMLDivElement;
   private readonly detailDescriptionText: HTMLDivElement;
   private readonly statusMessageOverlay = new StatusMessageOverlay();
@@ -95,26 +104,29 @@ export class GuideView implements AppView, GuideGridListener {
     this.detailChannelNameText = textLabel("", "detail-channel-name");
     this.detailTitleText = textLabel("", "detail-title");
     this.detailSubtitleText = textLabel("", "detail-subtitle");
-    this.detailTimingText = textLabel("", "detail-timing");
+    this.detailEpisodeLinesColumn = document.createElement("div");
+    this.detailEpisodeLinesColumn.className = "detail-episode-lines";
+    this.detailAiredText = textLabel("", "detail-aired-and-duration");
+    this.detailAiringTimeAndDurationText = textLabel("", "detail-aired-and-duration");
     this.detailSourceFaviconImage = document.createElement("img");
     this.detailSourceFaviconImage.className = "detail-source-favicon";
     this.detailSourceFaviconImage.alt = "";
-    this.detailSourceText = textLabel("", "detail-source");
     this.detailActionHintText = textLabel("", "detail-action-hint");
     this.detailDescriptionText = textLabel("", "detail-description");
     setShown(this.detailDescriptionText, false);
 
-    const detailSourceRow = document.createElement("div");
-    detailSourceRow.className = "detail-source-row";
-    detailSourceRow.append(this.detailSourceFaviconImage, this.detailSourceText);
+    const detailTitleRow = document.createElement("div");
+    detailTitleRow.className = "detail-title-row";
+    detailTitleRow.append(this.detailSourceFaviconImage, this.detailTitleText);
     const detailInfoColumn = document.createElement("div");
     detailInfoColumn.className = "detail-info-column";
     detailInfoColumn.append(
       this.detailChannelNameText,
-      this.detailTitleText,
+      detailTitleRow,
+      this.detailAiredText,
       this.detailSubtitleText,
-      this.detailTimingText,
-      detailSourceRow,
+      this.detailEpisodeLinesColumn,
+      this.detailAiringTimeAndDurationText,
       this.detailActionHintText,
     );
     const detailPanel = document.createElement("div");
@@ -342,6 +354,7 @@ export class GuideView implements AppView, GuideGridListener {
     this.rootElement.style.setProperty("--guide-details-height-percent", String(preferences.guideDetailsHeightPercent));
     this.guideGridView.isCondensed = preferences.showsCondensedGuide;
     this.guideGridView.showsSourceLogos = preferences.showsGuideSourceLogos;
+    this.guideGridView.episodeTitleChoice = preferences.episodeTitleChoice;
     this.guideGridView.playingEpisodeId = activePlayback?.playingEpisodeId ?? null;
     this.guideGridView.footerMessage = this.footerMessageFor(shownChannelList, orderedChannels.length > 0);
     this.guideGridView.emptyMessage = this.emptyGuideMessage(guideScope, searchQuery);
@@ -409,6 +422,7 @@ export class GuideView implements AppView, GuideGridListener {
                 video,
                 preferences.showsCondensedGuide,
                 preferences.showsGuideSourceLogos,
+                preferences.episodeTitleChoice,
               )
           : null,
       ),
@@ -614,30 +628,76 @@ export class GuideView implements AppView, GuideGridListener {
   // TODO: Validate
   onVideoFocused(_guideRow: GuideRow, scheduledVideo: ScheduledVideo, windowStart: number): void {
     const video = scheduledVideo.video;
-    const videoStart = windowStart + scheduledVideo.startMinute * 60_000;
-    const videoEnd = videoStart + scheduledVideo.minutes * 60_000;
     setShown(this.detailChannelNameText, false);
-    this.detailTitleText.textContent = video.title ?? "";
+    const detailEpisodeTitles = detailPanelEpisodeTitleLines(video, this.app.preferences.episodeTitleChoice);
+    this.writeDetailTitleLine(this.detailTitleText, detailEpisodeTitles.titleLine, detailEpisodeTitles, video);
     const videoDescription = video.description?.trim() ?? "";
     this.detailDescriptionText.textContent = videoDescription;
     this.detailDescriptionText.scrollTop = 0;
     setShown(this.detailDescriptionText, videoDescription.length > 0);
-    this.detailSubtitleText.textContent = video.subtitle;
-    setShown(this.detailSubtitleText, video.subtitle.length > 0);
-    let watchStatus: string | null = null;
-    if (video.watched) watchStatus = video.watchCompleted ? "Completed" : "Started";
-    this.detailTimingText.textContent = [
-      `${formatSlotTime(videoStart)} - ${formatSlotTime(videoEnd)}`,
-      video.durationSeconds === null ? null : formatVideoDuration(video.durationSeconds),
-      watchStatus,
+    setShown(this.detailSubtitleText, false);
+    this.detailEpisodeLinesColumn.replaceChildren(
+      ...detailEpisodeTitles.seasonAndEpisodeLines.map((seasonOrEpisodeLine) => {
+        const seasonOrEpisodeLineElement = textLabel("", "detail-subtitle");
+        this.writeDetailTitleLine(seasonOrEpisodeLineElement, seasonOrEpisodeLine, detailEpisodeTitles, video);
+        return seasonOrEpisodeLineElement;
+      }),
+    );
+    setShown(this.detailEpisodeLinesColumn, detailEpisodeTitles.seasonAndEpisodeLines.length > 0);
+    this.detailAiredText.textContent =
+      detailEpisodeTitles.airDate === null
+        ? ""
+        : `Aired: ${new Date(detailEpisodeTitles.airDate).toLocaleDateString()}`;
+    setShown(this.detailAiredText, detailEpisodeTitles.airDate !== null);
+    const videoAiringStart = windowStart + scheduledVideo.startMinute * 60_000;
+    const videoAiringEnd = videoAiringStart + scheduledVideo.minutes * 60_000;
+    this.detailAiringTimeAndDurationText.textContent = [
+      detailEpisodeTitles.durationSeconds === null
+        ? null
+        : `Duration: ${formatVideoDuration(detailEpisodeTitles.durationSeconds)}`,
+      `Airing: ${formatSlotTime(videoAiringStart)} - ${formatSlotTime(videoAiringEnd)}`,
     ]
-      .filter((timingPart) => timingPart !== null)
+      .filter((airingTimeOrDurationPart) => airingTimeOrDurationPart !== null)
       .join(" · ");
-    this.detailSourceText.textContent = streamingSiteName(video);
+    setShown(this.detailAiringTimeAndDurationText, true);
     this.app.imageLoader.loadInto(this.detailSourceFaviconImage, video.faviconUrl);
     this.app.imageLoader.loadInto(this.detailThumbnailImage, video.thumbnailUrl);
     this.detailActionHintText.textContent = video.url === null ? "This video has no link to play." : "";
     setShown(this.detailActionHintText, video.url === null);
+    scrollTextIfOverflowing([
+      this.detailTitleText,
+      this.detailAiredText,
+      this.detailAiringTimeAndDurationText,
+      ...this.detailEpisodeLinesColumn.querySelectorAll<HTMLElement>(".detail-subtitle"),
+    ]);
+  }
+
+  // TODO: Validate
+  /**
+   * Writes a line of the detail panel. The other website's differing version follows in parentheses, after that
+   * website's icon: the source's favicon, or the TMDB logo. The icon is an inline image, so it scrolls with the text.
+   */
+  private writeDetailTitleLine(
+    detailLineElement: HTMLElement,
+    detailTitleLine: DetailPanelTitleLine,
+    detailEpisodeTitles: DetailPanelEpisodeTitleLines,
+    video: GuideVideo,
+  ): void {
+    detailLineElement.replaceChildren(detailTitleLine.lineText);
+    if (detailTitleLine.differingOtherWebsiteLineText === null) return;
+    const otherWebsiteIcon = document.createElement("img");
+    otherWebsiteIcon.className = "inline-website-icon";
+    if (detailEpisodeTitles.otherWebsite === "TMDB") {
+      otherWebsiteIcon.alt = "TMDB";
+      otherWebsiteIcon.src = tmdbLogoSvgDataUrl;
+    } else {
+      otherWebsiteIcon.alt = streamingSiteName(video);
+      this.app.imageLoader.loadInto(otherWebsiteIcon, video.faviconUrl);
+    }
+    const otherWebsiteVersionSpan = document.createElement("span");
+    otherWebsiteVersionSpan.className = "other-website-version";
+    otherWebsiteVersionSpan.append("(", otherWebsiteIcon, `${detailTitleLine.differingOtherWebsiteLineText})`);
+    detailLineElement.append(" ", otherWebsiteVersionSpan);
   }
 
   // TODO: Validate
@@ -658,12 +718,14 @@ export class GuideView implements AppView, GuideGridListener {
     const channelAuthorUsername = guideRow.channel.authorUsername;
     this.detailSubtitleText.textContent = channelAuthorUsername === null ? "" : `by ${channelAuthorUsername}`;
     setShown(this.detailSubtitleText, channelAuthorUsername !== null);
-    this.detailTimingText.textContent = "";
-    this.detailSourceText.textContent = "";
+    setShown(this.detailEpisodeLinesColumn, false);
+    setShown(this.detailAiredText, false);
+    setShown(this.detailAiringTimeAndDurationText, false);
     setShown(this.detailSourceFaviconImage, false);
     this.app.imageLoader.loadInto(this.detailThumbnailImage, guideRow.scheduledVideos[0]?.video.thumbnailUrl ?? null);
     this.detailActionHintText.textContent = guideRow.channelStatusText ?? "";
     setShown(this.detailActionHintText, guideRow.channelStatusText !== null);
+    scrollTextIfOverflowing([this.detailTitleText, this.detailSubtitleText]);
   }
 
   // TODO: Validate
@@ -680,7 +742,8 @@ export class GuideView implements AppView, GuideGridListener {
     // TODO: Validate
     const showFailure = (failureMessage: string) => this.showErrorPopup(failureMessage);
     const videoTitleId = video.titleId;
-    const showName = video.title ?? "this show";
+    const shownEpisodeTitles = guideButtonEpisodeTitles(video, this.app.preferences.episodeTitleChoice);
+    const showName = shownEpisodeTitles.titleName ?? "this show";
     const findShowMenuItems: MenuItem[] =
       videoTitleId === null
         ? []
@@ -719,7 +782,9 @@ export class GuideView implements AppView, GuideGridListener {
     };
     showActionMenu(
       this.app.remoteInput,
-      [video.title ?? "Untitled episode", video.subtitle].filter((titlePart) => titlePart.length > 0).join(" · "),
+      [shownEpisodeTitles.titleName ?? "Untitled episode", shownEpisodeTitles.episodeLabel]
+        .filter((titlePart) => titlePart.length > 0)
+        .join(" · "),
       [...watchStatusMenuItems, ...findShowMenuItems, testBumperMenuItem],
     );
   }
@@ -773,13 +838,15 @@ export class GuideView implements AppView, GuideGridListener {
     this.detailTitleText.textContent = "Load more episodes";
     this.detailSubtitleText.textContent = `${guideRow.scheduledVideos.length} videos loaded`;
     setShown(this.detailSubtitleText, true);
-    this.detailTimingText.textContent = "";
-    this.detailSourceText.textContent = "";
+    setShown(this.detailEpisodeLinesColumn, false);
+    setShown(this.detailAiredText, false);
+    setShown(this.detailAiringTimeAndDurationText, false);
     setShown(this.detailSourceFaviconImage, false);
     setShown(this.detailThumbnailImage, false);
     setShown(this.detailActionHintText, true);
     this.detailActionHintText.textContent =
       guideRow.channelStatusText ?? "Press Select to load more of this channel's episodes";
+    scrollTextIfOverflowing([this.detailTitleText, this.detailSubtitleText]);
   }
 
   // TODO: Validate
@@ -924,6 +991,7 @@ export class GuideView implements AppView, GuideGridListener {
       channel.name,
       nextVideo,
       followingVideo,
+      this.app.preferences.episodeTitleChoice,
       (playsNextVideo) => {
         if (playsNextVideo) {
           this.playVideo(channel, nextVideo);
@@ -938,8 +1006,14 @@ export class GuideView implements AppView, GuideGridListener {
   // TODO: Validate
   private testUpNextBumper(channel: GuideChannel, video: GuideVideo): void {
     const followingVideo = nextPlayableVideo(channel, video.episodeId);
-    new UpNextView(this.app.remoteInput, this.app.imageLoader, channel.name, video, followingVideo, () =>
-      this.guideGridView.requestFocus(),
+    new UpNextView(
+      this.app.remoteInput,
+      this.app.imageLoader,
+      channel.name,
+      video,
+      followingVideo,
+      this.app.preferences.episodeTitleChoice,
+      () => this.guideGridView.requestFocus(),
     ).show();
   }
 }

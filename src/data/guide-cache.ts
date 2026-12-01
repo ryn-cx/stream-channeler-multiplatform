@@ -7,10 +7,18 @@ import {
   type JsonObject,
   JsonShapeError,
   optionalNumber,
+  optionalObject,
   optionalString,
   requiredString,
 } from "./json-fields";
-import { ALL_GUIDE_SCOPES, type GuideChannel, type GuideScope, type GuideVideo } from "./models";
+import {
+  ALL_GUIDE_SCOPES,
+  type EpisodeTitles,
+  type EpisodeTitleVersions,
+  type GuideChannel,
+  type GuideScope,
+  type GuideVideo,
+} from "./models";
 import type { SerialTaskQueue } from "./task-queues";
 
 const GUIDE_CACHE_STORAGE_KEY = "guideCache";
@@ -112,6 +120,7 @@ function cachedGuideVideo(cachedVideoJson: JsonObject): GuideVideo {
     subtitle: optionalString(cachedVideoJson, "subtitle") ?? "",
     url: optionalString(cachedVideoJson, "url"),
     durationSeconds: optionalNumber(cachedVideoJson, "durationSeconds"),
+    airDate: optionalString(cachedVideoJson, "airDate"),
     thumbnailUrl: optionalString(cachedVideoJson, "thumbnailUrl"),
     faviconUrl: optionalString(cachedVideoJson, "faviconUrl"),
     sourceKey: optionalString(cachedVideoJson, "sourceKey") ?? "",
@@ -121,6 +130,35 @@ function cachedGuideVideo(cachedVideoJson: JsonObject): GuideVideo {
     watchId: optionalString(cachedVideoJson, "watchId"),
     titleId: optionalString(cachedVideoJson, "titleId"),
     description: optionalString(cachedVideoJson, "description"),
+    episodeTitleVersions: cachedEpisodeTitleVersions(cachedVideoJson),
+  };
+}
+
+// TODO: Validate
+/** Returns a cached video's TMDB and source titles, or null when it has none, as in a cache saved before they were. */
+function cachedEpisodeTitleVersions(cachedVideoJson: JsonObject): EpisodeTitleVersions | null {
+  const cachedEpisodeTitleVersionsJson = optionalObject(cachedVideoJson, "episodeTitleVersions");
+  if (cachedEpisodeTitleVersionsJson === null) return null;
+  const cachedTmdbTitlesJson = optionalObject(cachedEpisodeTitleVersionsJson, "tmdbTitles");
+  const cachedSourceTitlesJson = optionalObject(cachedEpisodeTitleVersionsJson, "sourceTitles");
+  if (cachedTmdbTitlesJson === null || cachedSourceTitlesJson === null) return null;
+  return {
+    isMovie: cachedEpisodeTitleVersionsJson.isMovie === true,
+    tmdbTitles: cachedEpisodeTitles(cachedTmdbTitlesJson),
+    sourceTitles: cachedEpisodeTitles(cachedSourceTitlesJson),
+  };
+}
+
+// TODO: Validate
+function cachedEpisodeTitles(cachedEpisodeTitlesJson: JsonObject): EpisodeTitles {
+  return {
+    titleName: optionalString(cachedEpisodeTitlesJson, "titleName"),
+    seasonNumber: optionalNumber(cachedEpisodeTitlesJson, "seasonNumber"),
+    seasonName: optionalString(cachedEpisodeTitlesJson, "seasonName"),
+    episodeNumber: optionalNumber(cachedEpisodeTitlesJson, "episodeNumber"),
+    episodeName: optionalString(cachedEpisodeTitlesJson, "episodeName"),
+    durationSeconds: optionalNumber(cachedEpisodeTitlesJson, "durationSeconds"),
+    airDate: optionalString(cachedEpisodeTitlesJson, "airDate"),
   };
 }
 

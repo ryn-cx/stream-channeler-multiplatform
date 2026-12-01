@@ -1,0 +1,12 @@
+<!-- TODO: Validate -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 575 290" width="575" height="290">
+  <defs>
+    <linearGradient id="tmdb-gradient" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#90cea1"/>
+      <stop offset="0.56" stop-color="#3cbec9"/>
+      <stop offset="1" stop-color="#00b3e5"/>
+    </linearGradient>
+  </defs>
+  <rect width="575" height="290" rx="28" fill="url(#tmdb-gradient)"/>
+  <text x="287.5" y="198" text-anchor="middle" textLength="440" lengthAdjust="spacingAndGlyphs" font-family="Arial, Helvetica, sans-serif" font-size="150" font-weight="900" fill="#0d253f">TMDB</text>
+</svg>

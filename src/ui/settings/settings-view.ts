@@ -5,7 +5,11 @@ import {
   DEFAULT_MINIMUM_VIDEO_MINUTES,
   DEFAULT_ZOOM_PERCENT,
 } from "../../data/local-app-storage";
-import type { SourcePreferenceWithEpisodeCount } from "../../data/models";
+import {
+  ALL_EPISODE_TITLE_CHOICES,
+  type EpisodeTitleChoice,
+  type SourcePreferenceWithEpisodeCount,
+} from "../../data/models";
 import type { AutoplayCheck } from "../../playback/autoplay-check";
 import { stopAnnouncement } from "../../playback/up-next-announcer";
 import type { StreamChannelerApp } from "../../stream-channeler-app";
@@ -41,6 +45,16 @@ const BROWSER_AUTOPLAY_NOTE =
   "started with --autoplay-policy=no-user-gesture-required. Use the browser's full screen mode (F11) or --kiosk " +
   "to stay full screen.";
 
+const EPISODE_TITLE_CHOICE_LABELS: Record<EpisodeTitleChoice, string> = {
+  TMDB_WITH_SOURCE_DIFFERENCES: "TMDB + Source Differences",
+  SOURCE_WITH_TMDB_DIFFERENCES: "Source + TMDB Differences",
+  TMDB: "TMDB",
+  SOURCE: "Source",
+};
+const EPISODE_TITLES_NOTE =
+  "Choose which titles episodes show. TMDB + Source Differences also shows the streaming site's version of a line " +
+  "when it is different, and Source + TMDB Differences does the reverse. Saved on this device only.";
+
 /** A switch's position. MIXED is for a switch covering several websites whose settings differ. */
 type SwitchState = boolean | "MIXED";
 
@@ -59,6 +73,7 @@ export class SettingsView implements AppView {
   private readonly minimumVideoMinutesInput: HTMLInputElement;
   private readonly guideSourceLogosButton: HTMLButtonElement;
   private readonly guideVideosSizedByTextButton: HTMLButtonElement;
+  private readonly episodeTitleChoiceButtons: [EpisodeTitleChoice, HTMLButtonElement][];
   private readonly guideDetailsHeightInput: HTMLInputElement;
   private readonly zoomInput: HTMLInputElement;
   private readonly accountButton: HTMLButtonElement;
@@ -127,6 +142,10 @@ export class SettingsView implements AppView {
     );
     this.guideSourceLogosButton = settingButton(() => this.toggleGuideSourceLogos());
     this.guideVideosSizedByTextButton = settingButton(() => this.toggleGuideVideosSizedByText());
+    this.episodeTitleChoiceButtons = ALL_EPISODE_TITLE_CHOICES.map((episodeTitleChoice) => [
+      episodeTitleChoice,
+      settingButton(() => this.chooseEpisodeTitleChoice(episodeTitleChoice)),
+    ]);
     this.guideDetailsHeightInput = numberSettingInput(
       5,
       60,
@@ -182,6 +201,9 @@ export class SettingsView implements AppView {
         this.guideDetailsHeightInput,
       ),
       numberSettingRow(`Zoom, in percent (default ${DEFAULT_ZOOM_PERCENT})`, this.zoomInput),
+      sectionHeading("Episode Titles"),
+      ...this.episodeTitleChoiceButtons.map(([, episodeTitleChoiceButton]) => episodeTitleChoiceButton),
+      textLabel(EPISODE_TITLES_NOTE, "settings-note"),
       sectionHeading("Browser"),
       textLabel(BROWSER_AUTOPLAY_NOTE, "settings-note"),
       textLabel(upNextSpeechNote(), "settings-note"),
@@ -1053,6 +1075,13 @@ export class SettingsView implements AppView {
       "Size videos in the guide to fit their text instead of their length",
       preferences.sizesGuideVideosByText,
     );
+    for (const [episodeTitleChoice, episodeTitleChoiceButton] of this.episodeTitleChoiceButtons) {
+      writeChoiceSettingRow(
+        episodeTitleChoiceButton,
+        EPISODE_TITLE_CHOICE_LABELS[episodeTitleChoice],
+        preferences.episodeTitleChoice === episodeTitleChoice,
+      );
+    }
     writeNumberInputValue(this.minimumVideoMinutesInput, preferences.minimumVideoMinutes);
     writeNumberInputValue(this.guideDetailsHeightInput, preferences.guideDetailsHeightPercent);
     writeNumberInputValue(this.zoomInput, preferences.zoomPercent);
@@ -1110,6 +1139,12 @@ export class SettingsView implements AppView {
   // TODO: Validate
   private toggleGuideVideosSizedByText(): void {
     this.app.preferences.sizesGuideVideosByText = !this.app.preferences.sizesGuideVideosByText;
+    this.renderSettings();
+  }
+
+  // TODO: Validate
+  private chooseEpisodeTitleChoice(episodeTitleChoice: EpisodeTitleChoice): void {
+    this.app.preferences.episodeTitleChoice = episodeTitleChoice;
     this.renderSettings();
   }
 
@@ -1480,6 +1515,13 @@ function writeSwitchSettingRow(
   settingSwitch.classList.toggle("is-mixed", switchState === "MIXED");
   settingButton.replaceChildren(settingLabel, settingSwitch);
   return settingLabel;
+}
+
+// TODO: Validate
+/** Fills settingButton with labelText and a switch that is on when this is the chosen one of several choices. */
+function writeChoiceSettingRow(settingButton: HTMLButtonElement, labelText: string, isChosen: boolean): void {
+  writeSwitchSettingRow(settingButton, labelText, isChosen);
+  settingButton.setAttribute("role", "radio");
 }
 
 // TODO: Validate

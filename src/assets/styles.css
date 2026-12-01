@@ -182,19 +182,50 @@ body {
   padding-right: 3rem;
 }
 
-.detail-timing,
-.detail-source {
+.detail-aired-and-duration {
+  overflow: hidden;
   color: var(--text-muted);
   font-size: 0.875rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.detail-source-row {
+.detail-title-row {
   display: flex;
   align-items: center;
   gap: 0.5rem;
+  min-width: 0;
+}
+
+.detail-title-row .detail-title {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.detail-episode-lines {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* A line's differing version from the other website, grayed out next to the line's own text. Its icon fades with
+   it, because opacity applies to everything inside the span. */
+.other-website-version {
+  color: var(--text-muted);
+  font-weight: normal;
+  opacity: 0.7;
+}
+
+/* The icon inside the parentheses of a line's differing version from the other website, sized to the text. */
+.inline-website-icon {
+  width: auto;
+  height: 1em;
+  margin-right: 0.25em;
+  vertical-align: -0.125em;
 }
 
 .detail-source-favicon {
+  flex: 0 0 auto;
   width: 1.25rem;
   height: 1.25rem;
 }

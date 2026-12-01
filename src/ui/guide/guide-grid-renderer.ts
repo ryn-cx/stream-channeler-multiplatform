@@ -1,5 +1,6 @@
 // TODO: Validate
-import { formatChannelNumber, type GuideVideo } from "../../data/models";
+import { guideButtonEpisodeTitles } from "../../data/episode-titles";
+import { type EpisodeTitleChoice, formatChannelNumber, type GuideVideo } from "../../data/models";
 import { type ImageLoader, imageHeight, imageWidth, type LoadedImage } from "../common/image-loader";
 import { UiColors } from "../common/ui";
 import { channelLogoNeedsLightBackground } from "./channel-logo-background";
@@ -30,6 +31,7 @@ export interface GuideGridDrawState {
   emptyMessage: string;
   isCondensed: boolean;
   showsSourceLogos: boolean;
+  episodeTitleChoice: EpisodeTitleChoice;
 }
 
 interface CellRect {
@@ -71,13 +73,19 @@ export class GuideGridRenderer {
    * Returns how many minutes wide video's cell must be to show its title and subtitle in full, using the same fonts,
    * padding and website logo as drawVideoCell.
    */
-  videoTextFittingMinutes(video: GuideVideo, isCondensed: boolean, showsSourceLogos: boolean): number {
+  videoTextFittingMinutes(
+    video: GuideVideo,
+    isCondensed: boolean,
+    showsSourceLogos: boolean,
+    episodeTitleChoice: EpisodeTitleChoice,
+  ): number {
     const canvasContext = this.drawingContext;
+    const shownEpisodeTitles = guideButtonEpisodeTitles(video, episodeTitleChoice);
     canvasContext.font = this.font(14, true);
-    let widestTextWidth = canvasContext.measureText(video.title ?? "").width;
+    let widestTextWidth = canvasContext.measureText(shownEpisodeTitles.titleName ?? "").width;
     if (!isCondensed) {
       canvasContext.font = this.font(12, false);
-      widestTextWidth = Math.max(widestTextWidth, canvasContext.measureText(video.subtitle).width);
+      widestTextWidth = Math.max(widestTextWidth, canvasContext.measureText(shownEpisodeTitles.episodeLabel).width);
     }
     const faviconWidth =
       showsSourceLogos && video.faviconUrl !== null ? this.metrics.dp(20) + this.metrics.cellPaddingPx * 0.75 : 0;
@@ -271,6 +279,7 @@ export class GuideGridRenderer {
   private drawVideoCell(rowIndex: number, videoIndex: number, scheduledVideo: ScheduledVideo, rowTop: number): void {
     const canvasContext = this.drawingContext;
     const video = scheduledVideo.video;
+    const shownEpisodeTitles = guideButtonEpisodeTitles(video, this.drawState.episodeTitleChoice);
     const cellRect = this.cellRectFor(scheduledVideo.startMinute, scheduledVideo.minutes, rowTop);
     const isFocusedCell =
       rowIndex === this.drawState.focusedRowIndex && videoIndex === this.drawState.focusedVideoIndex;
@@ -336,18 +345,22 @@ export class GuideGridRenderer {
       canvasContext.globalAlpha = cellAlpha;
       if (this.drawState.isCondensed) {
         canvasContext.textBaseline = "middle";
-        canvasContext.fillText(this.ellipsize(video.title ?? "", availableTextWidth), textLeft, cellCenterY);
+        canvasContext.fillText(
+          this.ellipsize(shownEpisodeTitles.titleName ?? "", availableTextWidth),
+          textLeft,
+          cellCenterY,
+        );
       } else {
         canvasContext.textBaseline = "alphabetic";
         canvasContext.fillText(
-          this.ellipsize(video.title ?? "", availableTextWidth),
+          this.ellipsize(shownEpisodeTitles.titleName ?? "", availableTextWidth),
           textLeft,
           cellCenterY - this.metrics.dp(3),
         );
         canvasContext.font = this.font(12, false);
         canvasContext.globalAlpha = cellAlpha * 0.7;
         canvasContext.fillText(
-          this.ellipsize(video.subtitle, availableTextWidth),
+          this.ellipsize(shownEpisodeTitles.episodeLabel, availableTextWidth),
           textLeft,
           cellCenterY + this.metrics.dp(13),
         );

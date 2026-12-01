@@ -12,6 +12,7 @@ function video(episodeId: string): GuideVideo {
     subtitle: "",
     url: `https://netflix.com/watch/${episodeId}`,
     durationSeconds: 60,
+    airDate: null,
     thumbnailUrl: null,
     faviconUrl: null,
     sourceKey: "Netflix",
@@ -21,6 +22,7 @@ function video(episodeId: string): GuideVideo {
     watchId: null,
     titleId: null,
     description: null,
+    episodeTitleVersions: null,
   };
 }
 

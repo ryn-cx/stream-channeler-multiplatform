@@ -7,10 +7,12 @@ import { isJsonObject, type JsonObject, optionalObject, optionalString } from ".
 import {
   type AccountRefreshSettings,
   type AfterVideoEnds,
+  ALL_EPISODE_TITLE_CHOICES,
   ALL_GUIDE_SCOPES,
   accountRefreshSettingsFromJson,
   type ChannelRefreshSettings,
   channelRefreshSettingsJson,
+  type EpisodeTitleChoice,
   followsAccountDefaults,
   type GuideScope,
   type OrderSeeds,
@@ -41,6 +43,7 @@ interface StoredValues {
   showsCondensedGuide: boolean;
   showsGuideSourceLogos: boolean;
   sizesGuideVideosByText: boolean;
+  episodeTitleChoice: EpisodeTitleChoice;
   minimumVideoMinutes: number;
   guideDetailsHeightPercent: number;
   zoomPercent: number;
@@ -76,6 +79,7 @@ const DEFAULT_STORED_VALUES: StoredValues = {
   showsCondensedGuide: false,
   showsGuideSourceLogos: true,
   sizesGuideVideosByText: false,
+  episodeTitleChoice: "TMDB_WITH_SOURCE_DIFFERENCES",
   minimumVideoMinutes: DEFAULT_MINIMUM_VIDEO_MINUTES,
   guideDetailsHeightPercent: DEFAULT_GUIDE_DETAILS_HEIGHT_PERCENT,
   zoomPercent: DEFAULT_ZOOM_PERCENT,
@@ -102,6 +106,7 @@ const STORED_VALUE_KEYS = Object.keys(DEFAULT_STORED_VALUES) as StoredValueKey[]
 const STORED_VALUE_KEY_TO_ALLOWED_NAMES: Partial<Record<StoredValueKey, readonly string[]>> = {
   afterVideoEnds: ["PLAY_NEXT_VIDEO", "RETURN_TO_GUIDE"],
   guideScope: ALL_GUIDE_SCOPES,
+  episodeTitleChoice: ALL_EPISODE_TITLE_CHOICES,
 };
 
 // TODO: Validate
@@ -311,6 +316,17 @@ export class LocalAppStorage {
   // TODO: Validate
   set sizesGuideVideosByText(sizesGuideVideosByText: boolean) {
     void this.write({ sizesGuideVideosByText });
+  }
+
+  // TODO: Validate
+  /** Which titles the guide and Up next show. It is saved on this device only, like the website's browser setting. */
+  get episodeTitleChoice(): EpisodeTitleChoice {
+    return this.storedValues.episodeTitleChoice;
+  }
+
+  // TODO: Validate
+  set episodeTitleChoice(episodeTitleChoice: EpisodeTitleChoice) {
+    void this.write({ episodeTitleChoice });
   }
 
   // TODO: Validate

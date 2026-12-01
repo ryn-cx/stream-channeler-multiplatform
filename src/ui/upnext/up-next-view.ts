@@ -1,5 +1,6 @@
 // TODO: Validate
-import type { GuideVideo } from "../../data/models";
+import { guideButtonEpisodeTitles } from "../../data/episode-titles";
+import type { EpisodeTitleChoice, GuideVideo } from "../../data/models";
 import { announce, stopAnnouncement } from "../../playback/up-next-announcer";
 import type { ImageLoader } from "../common/image-loader";
 import type { RemoteAction, RemoteActionHandler, RemoteInput } from "../common/remote-input";
@@ -14,6 +15,7 @@ export class UpNextView implements RemoteActionHandler {
   private readonly channelName: string | null;
   private readonly nextVideo: GuideVideo;
   private readonly followingVideo: GuideVideo | null;
+  private readonly episodeTitleChoice: EpisodeTitleChoice;
   private readonly onFinished: (playsNextVideo: boolean) => void;
   private readonly upNextLayer: HTMLDivElement;
   private playUpNextTimeoutId: ReturnType<typeof setTimeout> | null = null;
@@ -30,6 +32,7 @@ export class UpNextView implements RemoteActionHandler {
     channelName: string | null,
     nextVideo: GuideVideo,
     followingVideo: GuideVideo | null,
+    episodeTitleChoice: EpisodeTitleChoice,
     onFinished: (playsNextVideo: boolean) => void,
   ) {
     this.remoteInput = remoteInput;
@@ -37,6 +40,7 @@ export class UpNextView implements RemoteActionHandler {
     this.channelName = channelName;
     this.nextVideo = nextVideo;
     this.followingVideo = followingVideo;
+    this.episodeTitleChoice = episodeTitleChoice;
     this.onFinished = onFinished;
     this.upNextLayer = this.buildUpNextLayout();
   }
@@ -48,11 +52,14 @@ export class UpNextView implements RemoteActionHandler {
     this.remoteInput.pushHandler(this);
     document.addEventListener("visibilitychange", this.finishWhenHidden);
     this.playUpNextAfter(30_000);
+    const nextVideoEpisodeTitles = guideButtonEpisodeTitles(this.nextVideo, this.episodeTitleChoice);
+    const followingVideoEpisodeTitles =
+      this.followingVideo === null ? null : guideButtonEpisodeTitles(this.followingVideo, this.episodeTitleChoice);
     const announcementText = upNextAnnouncement(
-      this.nextVideo.title,
-      this.nextVideo.subtitle,
-      this.followingVideo === null ? null : (this.followingVideo.title ?? ""),
-      this.followingVideo?.subtitle ?? null,
+      nextVideoEpisodeTitles.titleName,
+      nextVideoEpisodeTitles.episodeLabel,
+      followingVideoEpisodeTitles === null ? null : (followingVideoEpisodeTitles.titleName ?? ""),
+      followingVideoEpisodeTitles?.episodeLabel ?? null,
     );
     announce(announcementText, (wasAnnouncementSpoken) => this.playUpNextAfter(wasAnnouncementSpoken ? 1_000 : 5_000));
   }
@@ -104,6 +111,7 @@ export class UpNextView implements RemoteActionHandler {
 
   // TODO: Validate
   private videoCard(headingText: string, video: GuideVideo, cardClassName: string): HTMLDivElement {
+    const shownEpisodeTitles = guideButtonEpisodeTitles(video, this.episodeTitleChoice);
     const videoCard = document.createElement("div");
     videoCard.className = `up-next-card ${cardClassName}`;
     const videoThumbnail = document.createElement("img");
@@ -116,9 +124,11 @@ export class UpNextView implements RemoteActionHandler {
     videoCard.append(
       textLabel(headingText, "up-next-heading"),
       videoThumbnailFrame,
-      textLabel(video.title ?? "", "up-next-title"),
+      textLabel(shownEpisodeTitles.titleName ?? "", "up-next-title"),
     );
-    if (video.subtitle.length > 0) videoCard.append(textLabel(video.subtitle, "up-next-subtitle"));
+    if (shownEpisodeTitles.episodeLabel.length > 0) {
+      videoCard.append(textLabel(shownEpisodeTitles.episodeLabel, "up-next-subtitle"));
+    }
     return videoCard;
   }
 

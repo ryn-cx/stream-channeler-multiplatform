@@ -1,4 +1,6 @@
 // TODO: Validate
+
+import { formatEpisodeLabel } from "./episode-titles";
 import {
   arrayOfObjects,
   arrayOfStrings,
@@ -19,7 +21,7 @@ import {
   type ChannelRefreshSettings,
   channelRefreshSettingsJson,
   type DeviceSignInCode,
-  formatChannelNumber,
+  type EpisodeTitleVersions,
   GUIDE_SCOPE_QUERY_VALUES,
   type GuideScope,
   type GuideVideo,
@@ -477,12 +479,34 @@ function guideVideo(
   const sourceJson = requiredObject(sourceIdToSourceJson, requiredString(titleJson, "source_id"));
   const sourcePluginId = optionalString(sourceJson, "plugin_id");
   const pluginJson = sourcePluginId === null ? null : optionalObject(pluginIdToPluginJson, sourcePluginId);
+  const isMovie = optionalString(titleJson, "media_type") === "Movie";
+  const ownTitleName = optionalString(titleJson, "name");
+  const episodeTitleVersions = episodeTitleVersionsFromJson(episodeJson, isMovie, ownTitleName);
+  // A linked episode shows TMDB's titles by default. An episode that is not linked keeps its own titles in its main
+  // fields.
+  const tmdbOrOwnTitleName =
+    episodeTitleVersions === null ? ownTitleName : (episodeTitleVersions.tmdbTitles.titleName ?? ownTitleName);
+  const tmdbOrOwnEpisodeLabel =
+    episodeTitleVersions === null
+      ? formatEpisodeLabel(
+          isMovie,
+          optionalNumber(seasonJson, "season_number"),
+          optionalNumber(episodeJson, "episode_number"),
+          optionalString(episodeJson, "name"),
+        )
+      : formatEpisodeLabel(
+          isMovie,
+          episodeTitleVersions.tmdbTitles.seasonNumber,
+          episodeTitleVersions.tmdbTitles.episodeNumber,
+          episodeTitleVersions.tmdbTitles.episodeName,
+        );
   return {
     episodeId: requiredString(episodeJson, "id"),
-    title: optionalString(titleJson, "name"),
-    subtitle: videoSubtitle(episodeJson, seasonJson, titleJson),
+    title: tmdbOrOwnTitleName,
+    subtitle: tmdbOrOwnEpisodeLabel,
     url: optionalString(episodeJson, "url"),
     durationSeconds: optionalNumber(episodeJson, "duration"),
+    airDate: optionalString(episodeJson, "air_date"),
     thumbnailUrl: resolveAssetUrl(videoThumbnailUrl(episodeJson)),
     faviconUrl: resolveAssetUrl(optionalString(sourceJson, "favicon_url")),
     sourceKey: optionalString(sourceJson, "key") ?? "",
@@ -492,29 +516,43 @@ function guideVideo(
     watchId: optionalString(episodeJson, "episode_watch_id"),
     titleId: requiredString(seasonJson, "title_id"),
     description: optionalString(episodeJson, "description"),
+    episodeTitleVersions,
   };
 }
 
 // TODO: Validate
-function videoSubtitle(episodeJson: JsonObject, seasonJson: JsonObject, titleJson: JsonObject): string {
-  if (optionalString(titleJson, "media_type") === "Movie") return "Movie";
-  const tmdbEpisodeId = optionalString(episodeJson, "tmdb_episode_id");
-  const isLinkedToTmdbEpisode = tmdbEpisodeId !== null && tmdbEpisodeId !== requiredString(episodeJson, "id");
-  const seasonNumber = isLinkedToTmdbEpisode
-    ? optionalNumber(episodeJson, "tmdb_season_number")
-    : optionalNumber(seasonJson, "season_number");
-  const episodeNumber = isLinkedToTmdbEpisode
-    ? optionalNumber(episodeJson, "tmdb_episode_number")
-    : optionalNumber(episodeJson, "episode_number");
-  let episodeNumbering: string | null = null;
-  if (seasonNumber !== null && episodeNumber !== null) {
-    episodeNumbering = `S${formatChannelNumber(seasonNumber)} Ep${formatChannelNumber(episodeNumber)}`;
-  } else if (episodeNumber !== null) {
-    episodeNumbering = `Ep${formatChannelNumber(episodeNumber)}`;
-  }
-  return [episodeNumbering, optionalString(episodeJson, "name")]
-    .filter((subtitlePart) => subtitlePart !== null)
-    .join(" · ");
+/**
+ * Returns TMDB's and the source website's titles of an episode, or null when the episode is not linked to TMDB. An
+ * episode that is not linked has its own id in tmdb_record_episode_id.
+ */
+function episodeTitleVersionsFromJson(
+  episodeJson: JsonObject,
+  isMovie: boolean,
+  ownTitleName: string | null,
+): EpisodeTitleVersions | null {
+  const tmdbRecordEpisodeId = optionalString(episodeJson, "tmdb_record_episode_id");
+  if (tmdbRecordEpisodeId === null || tmdbRecordEpisodeId === requiredString(episodeJson, "id")) return null;
+  return {
+    isMovie,
+    tmdbTitles: {
+      titleName: optionalString(episodeJson, "tmdb_title_name"),
+      seasonNumber: optionalNumber(episodeJson, "tmdb_season_number"),
+      seasonName: optionalString(episodeJson, "tmdb_season_name"),
+      episodeNumber: optionalNumber(episodeJson, "tmdb_episode_number"),
+      episodeName: optionalString(episodeJson, "name"),
+      durationSeconds: optionalNumber(episodeJson, "duration"),
+      airDate: optionalString(episodeJson, "air_date"),
+    },
+    sourceTitles: {
+      titleName: optionalString(episodeJson, "source_title_name") ?? ownTitleName,
+      seasonNumber: optionalNumber(episodeJson, "source_season_number"),
+      seasonName: optionalString(episodeJson, "source_season_name"),
+      episodeNumber: optionalNumber(episodeJson, "source_episode_number"),
+      episodeName: optionalString(episodeJson, "source_name"),
+      durationSeconds: optionalNumber(episodeJson, "source_duration"),
+      airDate: optionalString(episodeJson, "source_air_date"),
+    },
+  };
 }
 
 // TODO: Validate
