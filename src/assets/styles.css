@@ -148,12 +148,11 @@ body {
 }
 
 .detail-title {
-  display: -webkit-box;
   overflow: hidden;
   font-size: 1.1875rem;
   font-weight: bold;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .favorite-star {
@@ -161,12 +160,26 @@ body {
 }
 
 .detail-subtitle {
-  display: -webkit-box;
   overflow: hidden;
   color: var(--text-muted);
   font-size: 0.875rem;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A single line whose text is too long to fit scrolls inside it. See scrolling-text.ts. */
+.is-scrolling-line {
+  text-overflow: clip;
+}
+
+.scrolling-text {
+  display: inline-block;
+}
+
+/* The gap between the text and its copy that follows it around, 48px at 100% zoom. */
+.scrolling-text-copy {
+  display: inline-block;
+  padding-right: 3rem;
 }
 
 .detail-timing,
@@ -678,18 +691,20 @@ body {
   object-fit: cover;
 }
 
-.up-next-title {
-  display: -webkit-box;
+.up-next-title,
+.up-next-subtitle {
   overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.up-next-title {
   font-weight: bold;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
 }
 
 /* The Android app's up next labels are all at most two lines long. */
 .up-next-channel-name,
 .up-next-heading,
-.up-next-subtitle,
 .up-next-hint {
   display: -webkit-box;
   overflow: hidden;

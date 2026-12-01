@@ -3,6 +3,7 @@ import type { GuideVideo } from "../../data/models";
 import { announce, stopAnnouncement } from "../../playback/up-next-announcer";
 import type { ImageLoader } from "../common/image-loader";
 import type { RemoteAction, RemoteActionHandler, RemoteInput } from "../common/remote-input";
+import { scrollTextIfOverflowing } from "../common/scrolling-text";
 import { actionButton, textLabel } from "../common/ui";
 import { upNextAnnouncement } from "./up-next-announcement";
 
@@ -43,6 +44,7 @@ export class UpNextView implements RemoteActionHandler {
   // TODO: Validate
   show(): void {
     document.body.append(this.upNextLayer);
+    scrollTextIfOverflowing([...this.upNextLayer.querySelectorAll<HTMLElement>(".up-next-title, .up-next-subtitle")]);
     this.remoteInput.pushHandler(this);
     document.addEventListener("visibilitychange", this.finishWhenHidden);
     this.playUpNextAfter(30_000);
