@@ -15,6 +15,7 @@ import {
   type GuideScope,
   type OrderSeeds,
   type SignedInUser,
+  type SourcePreference,
 } from "./models";
 
 export const DEFAULT_MINIMUM_VIDEO_MINUTES = 0;
@@ -56,6 +57,7 @@ interface StoredValues {
   settingsKeyToDeviceStreamingProfile: Record<string, DeviceStreamingProfile>;
   pluginKeyToStreamingSiteSettings: Record<string, Partial<StreamingSiteSettings>>;
   pluginKeyToAutoplayCheck: Record<string, AutoplayCheck>;
+  localSourcePreferences: SourcePreference[] | null;
 }
 
 export type StoredValueKey = keyof StoredValues;
@@ -90,6 +92,7 @@ const DEFAULT_STORED_VALUES: StoredValues = {
   settingsKeyToDeviceStreamingProfile: {},
   pluginKeyToStreamingSiteSettings: {},
   pluginKeyToAutoplayCheck: {},
+  localSourcePreferences: null,
 };
 
 const STORED_VALUE_KEYS = Object.keys(DEFAULT_STORED_VALUES) as StoredValueKey[];
@@ -368,6 +371,17 @@ export class LocalAppStorage {
   // TODO: Validate
   set marksFinishedVideosCompleted(marksFinishedVideosCompleted: boolean) {
     void this.write({ marksFinishedVideosCompleted });
+  }
+
+  // TODO: Validate
+  /** Returns the source priority saved on this client, or null when the account's saved default applies. */
+  get localSourcePreferences(): SourcePreference[] | null {
+    return this.storedValues.localSourcePreferences;
+  }
+
+  // TODO: Validate
+  set localSourcePreferences(localSourcePreferences: SourcePreference[] | null) {
+    void this.write({ localSourcePreferences });
   }
 
   // TODO: Validate

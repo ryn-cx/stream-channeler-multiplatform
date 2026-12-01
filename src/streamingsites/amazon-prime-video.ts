@@ -4,7 +4,7 @@ import { findFirstVisibleElement, findVisibleElements } from "../screenautomatio
 import type { StreamingSite } from "./streaming-site";
 
 export const primeVideoSite: StreamingSite = {
-  pluginKey: "Amazon",
+  pluginKey: "Prime Video",
   domains: ["primevideo.com", "amazon.com"],
   faviconUrl: "https://www.primevideo.com/favicon.ico",
   // BrowserMediaEndedEndsVideo does not work.

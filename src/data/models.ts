@@ -57,6 +57,16 @@ export function episodeSeedForChannel(orderSeeds: OrderSeeds, channelId: string)
   return Math.max(orderSeeds.channelIdToEpisodeOrderSeed[channelId] ?? 0, orderSeeds.minimumEpisodeOrderSeed);
 }
 
+export interface SourcePreference {
+  sourceKey: string;
+  enabled: boolean;
+}
+
+export interface SourcePreferenceWithEpisodeCount extends SourcePreference {
+  faviconUrl: string | null;
+  episodeCount: number;
+}
+
 export interface SignedInUser {
   username: string;
   userJson: JsonObject;

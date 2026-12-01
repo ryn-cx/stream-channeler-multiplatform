@@ -25,6 +25,8 @@ import {
   type GuideVideo,
   type GuideVideosPage,
   type SignedInUser,
+  type SourcePreference,
+  type SourcePreferenceWithEpisodeCount,
 } from "./models";
 
 export const API_ORIGIN = "https://api.streamchanneler.com";
@@ -49,10 +51,12 @@ type AuthorizationMode = "NONE" | "OPTIONAL" | "REQUIRED";
 // TODO: Validate
 export class StreamChannelerApi {
   private readonly readAccessToken: () => string | null;
+  private readonly readLocalSourcePreferences: () => SourcePreference[] | null;
 
   // TODO: Validate
-  constructor(readAccessToken: () => string | null) {
+  constructor(readAccessToken: () => string | null, readLocalSourcePreferences: () => SourcePreference[] | null) {
     this.readAccessToken = readAccessToken;
+    this.readLocalSourcePreferences = readLocalSourcePreferences;
   }
 
   // TODO: Validate
@@ -91,7 +95,14 @@ export class StreamChannelerApi {
 
   // TODO: Validate
   async signOutDevice(signedOutAccessToken: string): Promise<void> {
-    await sendRequest("DELETE", apiUrl("/users/me/devices/current"), signedOutAccessToken, null, "application/json");
+    await sendRequest(
+      "DELETE",
+      apiUrl("/users/me/devices/current"),
+      signedOutAccessToken,
+      this.localSourcePreferencesHeaderJson(),
+      null,
+      "application/json",
+    );
   }
 
   // TODO: Validate
@@ -127,6 +138,33 @@ export class StreamChannelerApi {
       }),
     });
     return optionalObject(requiredObject(updatedPreferencesJson, "user"), "plugin_key_to_profile") ?? {};
+  }
+
+  // TODO: Validate
+  /**
+   * Returns every source with its episode count, in the order that requests from this client apply. With
+   * readsSavedDefault, returns the account's saved default order instead.
+   */
+  async fetchSourcePreferences(readsSavedDefault: boolean): Promise<SourcePreferenceWithEpisodeCount[]> {
+    const sourcePreferencesQuery: [string, string][] = readsSavedDefault ? [["saved_default", "true"]] : [];
+    const sourcePreferencesResponseText = await this.request(
+      "GET",
+      apiUrl("/users/me/source-preferences", sourcePreferencesQuery),
+      "REQUIRED",
+    );
+    return arrayOfObjects(parseJsonArray(sourcePreferencesResponseText)).map((sourcePreferenceJson) => ({
+      sourceKey: requiredString(sourcePreferenceJson, "source_key"),
+      enabled: requiredBoolean(sourcePreferenceJson, "enabled"),
+      faviconUrl: resolveAssetUrl(optionalString(sourcePreferenceJson, "favicon_url")),
+      episodeCount: requiredNumber(sourcePreferenceJson, "episode_count"),
+    }));
+  }
+
+  // TODO: Validate
+  async updateDefaultSourcePreferences(sourcePreferences: SourcePreference[]): Promise<void> {
+    await this.request("PUT", apiUrl("/users/me/preferences"), "REQUIRED", {
+      body: JSON.stringify({ source_preferences: sourcePreferencesJson(sourcePreferences) }),
+    });
   }
 
   // TODO: Validate
@@ -323,17 +361,32 @@ export class StreamChannelerApi {
     const sentAccessToken = accessToken && authorizationMode !== "NONE" ? accessToken : null;
     const body = requestBody?.body ?? null;
     const contentType = requestBody?.contentType ?? "application/json";
+    const sourcePreferencesHeaderJson = this.localSourcePreferencesHeaderJson();
     try {
-      return await sendRequest(method, url, sentAccessToken, body, contentType);
+      return await sendRequest(method, url, sentAccessToken, sourcePreferencesHeaderJson, body, contentType);
     } catch (rejectedSignInError) {
       const isRetriedWithoutSignIn =
         rejectedSignInError instanceof ApiException &&
         rejectedSignInError.isSignInRejected &&
         authorizationMode === "OPTIONAL";
       if (!isRetriedWithoutSignIn) throw rejectedSignInError;
-      return sendRequest(method, url, null, body, contentType);
+      return sendRequest(method, url, null, sourcePreferencesHeaderJson, body, contentType);
     }
   }
+
+  // TODO: Validate
+  private localSourcePreferencesHeaderJson(): string | null {
+    const localSourcePreferences = this.readLocalSourcePreferences();
+    return localSourcePreferences === null ? null : JSON.stringify(sourcePreferencesJson(localSourcePreferences));
+  }
+}
+
+// TODO: Validate
+function sourcePreferencesJson(sourcePreferences: SourcePreference[]): JsonObject[] {
+  return sourcePreferences.map((sourcePreference) => ({
+    source_key: sourcePreference.sourceKey,
+    enabled: sourcePreference.enabled,
+  }));
 }
 
 // TODO: Validate
@@ -341,11 +394,13 @@ async function sendRequest(
   method: string,
   url: string,
   sentAccessToken: string | null,
+  sourcePreferencesHeaderJson: string | null,
   body: string | null,
   contentType: string,
 ): Promise<string> {
   const requestHeaders: Record<string, string> = { Accept: "application/json" };
   if (sentAccessToken !== null) requestHeaders.Authorization = `Bearer ${sentAccessToken}`;
+  if (sourcePreferencesHeaderJson !== null) requestHeaders["X-Source-Preferences"] = sourcePreferencesHeaderJson;
   if (body !== null) requestHeaders["Content-Type"] = contentType;
   const response = await fetch(url, {
     method,

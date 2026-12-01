@@ -561,6 +561,33 @@ body {
   flex: 1;
 }
 
+.source-priority-editor,
+.source-priority-row-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.source-priority-editor[hidden] {
+  display: none;
+}
+
+.source-priority-button-row,
+.source-priority-row {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.source-priority-row .setting-button {
+  flex: 1;
+  min-width: 0;
+}
+
+.source-priority-move-button[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: default;
+}
+
 .setting-button-favicons {
   display: inline-flex;
   flex-wrap: wrap;

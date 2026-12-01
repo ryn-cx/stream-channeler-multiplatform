@@ -5,6 +5,7 @@ import {
   DEFAULT_MINIMUM_VIDEO_MINUTES,
   DEFAULT_ZOOM_PERCENT,
 } from "../../data/local-app-storage";
+import type { SourcePreferenceWithEpisodeCount } from "../../data/models";
 import type { AutoplayCheck } from "../../playback/autoplay-check";
 import { stopAnnouncement } from "../../playback/up-next-announcer";
 import type { StreamChannelerApp } from "../../stream-channeler-app";
@@ -42,6 +43,8 @@ const BROWSER_AUTOPLAY_NOTE =
 
 /** A switch's position. MIXED is for a switch covering several websites whose settings differ. */
 type SwitchState = boolean | "MIXED";
+
+type SourcePriorityMove = "TO_TOP" | "UP" | "DOWN" | "TO_BOTTOM";
 
 // TODO: Validate
 export class SettingsView implements AppView {
@@ -83,6 +86,23 @@ export class SettingsView implements AppView {
   private readonly streamingSitesWithProfilePins = this.streamingSitesWithProfileScreens.filter(
     (profileStreamingSite) => profileStreamingSite.pinEntry !== undefined,
   );
+  private sourcePriorityTabIndex = -1;
+  private readonly sourcePriorityStatusLabel = textLabel("", "settings-note");
+  private readonly sourcePriorityEditor = document.createElement("div");
+  private readonly sourcePriorityRowList = document.createElement("div");
+  private readonly saveSourcePriorityButton = actionButton("Save", () => this.saveSourcePriorityOnThisClient());
+  private readonly saveSourcePriorityAsDefaultButton = actionButton("Save as default", () =>
+    this.saveSourcePriorityAsDefault(),
+  );
+  private readonly loadSavedDefaultSourcePriorityButton = actionButton("Load saved default", () =>
+    this.loadSavedDefaultSourcePriority(),
+  );
+  // The source priority that this client uses, as last loaded or saved. It is null until it is loaded.
+  private appliedSourcePreferences: SourcePreferenceWithEpisodeCount[] | null = null;
+  // The source priority with the unsaved changes. It is null until it is loaded.
+  private editedSourcePreferences: SourcePreferenceWithEpisodeCount[] | null = null;
+  private isSourcePriorityRequestRunning = false;
+  private sourcePriorityFailureMessage: string | null = null;
 
   // TODO: Validate
   constructor(app: StreamChannelerApp) {
@@ -175,6 +195,8 @@ export class SettingsView implements AppView {
     this.addSettingsTab("General", null, generalSettingsPanel);
     this.addSettingsTab("All websites", null, this.allWebsitesSettingsPanel());
     this.addSettingsTab("Autoplay", null, this.autoplaySettingsPanel());
+    this.sourcePriorityTabIndex = this.settingsTabButtons.length;
+    this.addSettingsTab("Source priority", null, this.sourcePrioritySettingsPanel());
     for (const streamingSite of this.sortedStreamingSites) {
       this.addSettingsTab(streamingSite.pluginKey, streamingSite.faviconUrl, this.websiteSettingsPanel(streamingSite));
     }
@@ -212,6 +234,9 @@ export class SettingsView implements AppView {
     }
     for (const [tabIndex, settingsTabPanel] of this.settingsTabPanels.entries()) {
       settingsTabPanel.hidden = tabIndex !== settingsTabIndex;
+    }
+    if (settingsTabIndex === this.sourcePriorityTabIndex && this.editedSourcePreferences === null) {
+      this.loadSourcePriority();
     }
   }
 
@@ -486,6 +511,307 @@ export class SettingsView implements AppView {
   }
 
   // TODO: Validate
+  /**
+   * Lists every source with an enable switch and buttons that move it in the priority order. Changes stay unsaved
+   * until Save or Save as default is chosen.
+   */
+  private sourcePrioritySettingsPanel(): HTMLDivElement {
+    const sourcePriorityPanel = settingsTabPanel();
+    const sourcePriorityButtonRow = document.createElement("div");
+    sourcePriorityButtonRow.className = "source-priority-button-row";
+    sourcePriorityButtonRow.append(
+      this.saveSourcePriorityButton,
+      this.saveSourcePriorityAsDefaultButton,
+      this.loadSavedDefaultSourcePriorityButton,
+    );
+    this.sourcePriorityEditor.className = "source-priority-editor";
+    this.sourcePriorityRowList.className = "source-priority-row-list";
+    this.sourcePriorityEditor.append(
+      textLabel(
+        "When the same episode is available from more than one source, the source highest in this list is shown " +
+          "and the duplicates are hidden. A disabled source's episodes are hidden from all of your channels. Only " +
+          "sources with at least one episode are listed. This applies on top of each channel's own source filtering.",
+        "settings-note",
+      ),
+      textLabel(
+        "Save keeps this order on this browser only, and this browser always uses it. Save as default stores it on " +
+          "your account as well, so any device can load it with Load saved default.",
+        "settings-note",
+      ),
+      sourcePriorityButtonRow,
+      this.sourcePriorityRowList,
+    );
+    sourcePriorityPanel.append(this.sourcePriorityStatusLabel, this.sourcePriorityEditor);
+    return sourcePriorityPanel;
+  }
+
+  // TODO: Validate
+  private loadSourcePriority(): void {
+    if (!this.app.preferences.isSignedIn || this.isSourcePriorityRequestRunning) return;
+    this.isSourcePriorityRequestRunning = true;
+    this.sourcePriorityFailureMessage = null;
+    this.renderSourcePriority();
+    this.app.accountSettings.loadSourcePreferences(
+      false,
+      (loadedSourcePreferences) => {
+        this.appliedSourcePreferences = loadedSourcePreferences;
+        this.editedSourcePreferences = loadedSourcePreferences;
+        this.finishSourcePriorityRequest(null);
+      },
+      (failureMessage) => this.finishSourcePriorityRequest(failureMessage),
+    );
+  }
+
+  // TODO: Validate
+  /** Replaces the unsaved source priority with the account's saved default. Nothing is saved. */
+  private loadSavedDefaultSourcePriority(): void {
+    if (this.isSourcePriorityRequestRunning) return;
+    this.isSourcePriorityRequestRunning = true;
+    this.sourcePriorityFailureMessage = null;
+    this.renderSourcePriority();
+    this.app.accountSettings.loadSourcePreferences(
+      true,
+      (savedDefaultSourcePreferences) => {
+        this.editedSourcePreferences = savedDefaultSourcePreferences;
+        this.finishSourcePriorityRequest(null);
+      },
+      (failureMessage) => this.finishSourcePriorityRequest(failureMessage),
+    );
+  }
+
+  // TODO: Validate
+  private saveSourcePriorityOnThisClient(): void {
+    const editedSourcePreferences = this.editedSourcePreferences;
+    if (editedSourcePreferences === null) return;
+    this.app.preferences.localSourcePreferences = editedSourcePreferences.map(({ sourceKey, enabled }) => ({
+      sourceKey,
+      enabled,
+    }));
+    this.appliedSourcePreferences = editedSourcePreferences;
+    this.app.guideRepository.refresh();
+    this.renderSourcePriority();
+  }
+
+  // TODO: Validate
+  private saveSourcePriorityAsDefault(): void {
+    const editedSourcePreferences = this.editedSourcePreferences;
+    if (editedSourcePreferences === null || this.isSourcePriorityRequestRunning) return;
+    this.isSourcePriorityRequestRunning = true;
+    this.sourcePriorityFailureMessage = null;
+    this.renderSourcePriority();
+    this.app.accountSettings.saveDefaultSourcePreferences(
+      editedSourcePreferences.map(({ sourceKey, enabled }) => ({ sourceKey, enabled })),
+      () => {
+        this.appliedSourcePreferences = editedSourcePreferences;
+        this.app.guideRepository.refresh();
+        this.finishSourcePriorityRequest(null);
+      },
+      (failureMessage) => this.finishSourcePriorityRequest(failureMessage),
+    );
+  }
+
+  // TODO: Validate
+  private finishSourcePriorityRequest(failureMessage: string | null): void {
+    this.isSourcePriorityRequestRunning = false;
+    this.sourcePriorityFailureMessage = failureMessage;
+    if (this.rootElement.isConnected) this.renderSourcePriority();
+  }
+
+  // TODO: Validate
+  /** Returns the sources the list shows: those with episodes, and Custom Media even when it has none. */
+  private listedSourcePreferences(): SourcePreferenceWithEpisodeCount[] {
+    return (this.editedSourcePreferences ?? []).filter(
+      (sourcePreference) => sourcePreference.episodeCount > 0 || sourcePreference.sourceKey === "Custom Media",
+    );
+  }
+
+  // TODO: Validate
+  private toggleSourceEnabled(sourceKey: string): void {
+    if (this.editedSourcePreferences === null) return;
+    this.editedSourcePreferences = this.editedSourcePreferences.map((sourcePreference) =>
+      sourcePreference.sourceKey === sourceKey
+        ? { ...sourcePreference, enabled: !sourcePreference.enabled }
+        : sourcePreference,
+    );
+    this.renderSourcePriority();
+  }
+
+  // TODO: Validate
+  /** Moves the source named sourceKey in the unsaved priority. Up and down swap it with its listed neighbor. */
+  private moveSource(sourceKey: string, sourcePriorityMove: SourcePriorityMove): void {
+    const editedSourcePreferences = this.editedSourcePreferences;
+    if (editedSourcePreferences === null) return;
+    const listedSourcePreferences = this.listedSourcePreferences();
+    const listedIndex = listedSourcePreferences.findIndex(
+      (sourcePreference) => sourcePreference.sourceKey === sourceKey,
+    );
+    let targetIndex: number;
+    if (sourcePriorityMove === "TO_TOP") {
+      targetIndex = 0;
+    } else if (sourcePriorityMove === "TO_BOTTOM") {
+      targetIndex = editedSourcePreferences.length - 1;
+    } else {
+      const listedNeighbor = listedSourcePreferences[listedIndex + (sourcePriorityMove === "UP" ? -1 : 1)];
+      if (listedNeighbor === undefined) return;
+      targetIndex = editedSourcePreferences.indexOf(listedNeighbor);
+    }
+    const reorderedSourcePreferences = [...editedSourcePreferences];
+    const [movedSourcePreference] = reorderedSourcePreferences.splice(
+      editedSourcePreferences.findIndex((sourcePreference) => sourcePreference.sourceKey === sourceKey),
+      1,
+    );
+    if (movedSourcePreference === undefined) return;
+    reorderedSourcePreferences.splice(targetIndex, 0, movedSourcePreference);
+    this.editedSourcePreferences = reorderedSourcePreferences;
+    this.renderSourcePriority();
+  }
+
+  // TODO: Validate
+  private renderSourcePriority(): void {
+    this.sourcePriorityEditor.hidden = !this.app.preferences.isSignedIn;
+    this.sourcePriorityStatusLabel.textContent = this.sourcePriorityStatusText();
+    this.sourcePriorityStatusLabel.classList.toggle("settings-red-warning", this.sourcePriorityFailureMessage !== null);
+    const hasLoadedSourcePriority = this.editedSourcePreferences !== null;
+    this.saveSourcePriorityButton.disabled = !hasLoadedSourcePriority || this.isSourcePriorityRequestRunning;
+    this.saveSourcePriorityAsDefaultButton.disabled = !hasLoadedSourcePriority || this.isSourcePriorityRequestRunning;
+    this.loadSavedDefaultSourcePriorityButton.disabled = this.isSourcePriorityRequestRunning;
+    // The rows are made again on each change, so the focused button's source and column are found again afterwards.
+    const focusedElement = document.activeElement;
+    const focusedSourcePriorityRow =
+      focusedElement instanceof HTMLButtonElement ? focusedElement.closest<HTMLElement>(".source-priority-row") : null;
+    const focusedSourceKey = focusedSourcePriorityRow?.dataset.sourceKey ?? null;
+    const focusedColumnIndex =
+      focusedSourcePriorityRow === null
+        ? -1
+        : [...focusedSourcePriorityRow.children].indexOf(focusedElement as Element);
+    const listedSourcePreferences = this.listedSourcePreferences();
+    const sourcePriorityRows = listedSourcePreferences.map((sourcePreference, listedIndex) =>
+      this.sourcePriorityRow(sourcePreference, listedIndex, listedSourcePreferences.length),
+    );
+    this.sourcePriorityRowList.replaceChildren(...sourcePriorityRows);
+    if (focusedSourceKey === null) return;
+    const refocusedSourcePriorityRow = sourcePriorityRows.find(
+      (sourcePriorityRow) => sourcePriorityRow.dataset.sourceKey === focusedSourceKey,
+    );
+    const refocusedSourcePriorityButton = refocusedSourcePriorityRow?.children[focusedColumnIndex];
+    if (refocusedSourcePriorityButton instanceof HTMLButtonElement) refocusedSourcePriorityButton.focus();
+  }
+
+  // TODO: Validate
+  private sourcePriorityStatusText(): string {
+    if (!this.app.preferences.isSignedIn) return "Sign in to choose the source priority.";
+    if (this.sourcePriorityFailureMessage !== null) return this.sourcePriorityFailureMessage;
+    if (this.isSourcePriorityRequestRunning) return "Loading the source priority...";
+    if (this.editedSourcePreferences === null || this.appliedSourcePreferences === null) return "";
+    if (
+      sourceOrderAndEnabledJson(this.editedSourcePreferences) !==
+      sourceOrderAndEnabledJson(this.appliedSourcePreferences)
+    ) {
+      return "Not saved. Choose Save or Save as default to use this order.";
+    }
+    return this.app.preferences.localSourcePreferences === null
+      ? "This browser uses the source priority saved as your account's default."
+      : "This browser uses the source priority saved on it.";
+  }
+
+  // TODO: Validate
+  /**
+   * Returns one source's row: its enable switch, then buttons that move it to the top, up, down and to the bottom.
+   * A move button that cannot move the source stays focusable, so a remote does not lose its place.
+   */
+  private sourcePriorityRow(
+    sourcePreference: SourcePreferenceWithEpisodeCount,
+    listedIndex: number,
+    listedSourceCount: number,
+  ): HTMLDivElement {
+    const sourceKey = sourcePreference.sourceKey;
+    const sourceEnabledButton = settingButton(() => this.toggleSourceEnabled(sourceKey));
+    const sourceEnabledLabel = writeSwitchSettingRow(
+      sourceEnabledButton,
+      `${listedIndex + 1}. ${sourcePriorityLabel(sourceKey)}`,
+      sourcePreference.enabled,
+    );
+    if (sourceKey === "TMDB") sourceEnabledLabel.classList.add("settings-red-warning");
+    if (sourcePreference.faviconUrl !== null) {
+      const sourceFavicon = document.createElement("img");
+      sourceFavicon.className = "setting-button-favicon";
+      sourceFavicon.alt = "";
+      this.app.imageLoader.loadInto(sourceFavicon, sourcePreference.faviconUrl);
+      sourceEnabledButton.prepend(sourceFavicon);
+    }
+    const isFirstListedSource = listedIndex === 0;
+    const isLastListedSource = listedIndex === listedSourceCount - 1;
+    const sourcePriorityRowElement = document.createElement("div");
+    sourcePriorityRowElement.className = "source-priority-row";
+    sourcePriorityRowElement.dataset.sourceKey = sourceKey;
+    sourcePriorityRowElement.append(
+      sourceEnabledButton,
+      this.sourceMoveButton("To top", sourceKey, "TO_TOP", isFirstListedSource),
+      this.sourceMoveButton("Up", sourceKey, "UP", isFirstListedSource),
+      this.sourceMoveButton("Down", sourceKey, "DOWN", isLastListedSource),
+      this.sourceMoveButton("To bottom", sourceKey, "TO_BOTTOM", isLastListedSource),
+    );
+    return sourcePriorityRowElement;
+  }
+
+  // TODO: Validate
+  private sourceMoveButton(
+    buttonLabel: string,
+    sourceKey: string,
+    sourcePriorityMove: SourcePriorityMove,
+    isUnavailable: boolean,
+  ): HTMLButtonElement {
+    const sourceMoveButtonElement = actionButton(
+      buttonLabel,
+      () => {
+        if (!isUnavailable) this.moveSource(sourceKey, sourcePriorityMove);
+      },
+      "source-priority-move-button",
+    );
+    sourceMoveButtonElement.setAttribute("aria-label", `${buttonLabel}: ${sourcePriorityLabel(sourceKey)}`);
+    if (isUnavailable) sourceMoveButtonElement.setAttribute("aria-disabled", "true");
+    return sourceMoveButtonElement;
+  }
+
+  // TODO: Validate
+  /**
+   * Moves the focus from a button in a source row. Left and right move along the row, and up and down move to the
+   * same column of the next row. It returns false when left or right would leave the row, so the tab changes instead.
+   */
+  private moveSourcePriorityFocus(
+    focusedSourcePriorityRow: HTMLElement,
+    focusedSourcePriorityButton: HTMLButtonElement,
+    remoteAction: "left" | "right" | "up" | "down",
+    settingControls: HTMLElement[],
+  ): boolean {
+    const rowButtons = [...focusedSourcePriorityRow.children].filter(
+      (rowChild): rowChild is HTMLButtonElement => rowChild instanceof HTMLButtonElement,
+    );
+    const focusedColumnIndex = rowButtons.indexOf(focusedSourcePriorityButton);
+    if (remoteAction === "left" || remoteAction === "right") {
+      const sidewaysButton = rowButtons[focusedColumnIndex + (remoteAction === "left" ? -1 : 1)];
+      if (sidewaysButton === undefined) return false;
+      sidewaysButton.focus();
+      return true;
+    }
+    const nextSourcePriorityRow =
+      remoteAction === "up"
+        ? focusedSourcePriorityRow.previousElementSibling
+        : focusedSourcePriorityRow.nextElementSibling;
+    if (nextSourcePriorityRow !== null) {
+      const sameColumnButton = nextSourcePriorityRow.children[focusedColumnIndex];
+      if (sameColumnButton instanceof HTMLButtonElement) sameColumnButton.focus();
+      return true;
+    }
+    // The rows are last in the tab, so only up leaves them, to the buttons above the first row.
+    if (remoteAction === "up") {
+      rowButtons[0]?.focus();
+      moveFocusAmong(settingControls, -1);
+    }
+    return true;
+  }
+
+  // TODO: Validate
   private addWebsiteSettingRow(
     settingsPanel: HTMLDivElement,
     onChosen: () => void,
@@ -661,6 +987,17 @@ export class SettingsView implements AppView {
     const settingControls = [
       ...this.rootElement.querySelectorAll<HTMLElement>("button:not(.settings-tab), input"),
     ].filter((settingControl) => settingControl.closest("[hidden]") === null);
+    const focusedElement = document.activeElement;
+    const focusedSourcePriorityRow =
+      focusedElement instanceof HTMLButtonElement ? focusedElement.closest<HTMLElement>(".source-priority-row") : null;
+    if (
+      focusedElement instanceof HTMLButtonElement &&
+      focusedSourcePriorityRow !== null &&
+      (remoteAction === "left" || remoteAction === "right" || remoteAction === "up" || remoteAction === "down") &&
+      this.moveSourcePriorityFocus(focusedSourcePriorityRow, focusedElement, remoteAction, settingControls)
+    ) {
+      return true;
+    }
     switch (remoteAction) {
       case "left":
         this.moveSettingsTab(-1);
@@ -728,6 +1065,7 @@ export class SettingsView implements AppView {
     this.accountButton.textContent = preferences.isSignedIn
       ? `Signed in as ${preferences.signedInDisplayName ?? "your account"}. Select to sign out.`
       : "Not signed in. Select to sign in.";
+    this.renderSourcePriority();
   }
 
   // TODO: Validate
@@ -1050,6 +1388,19 @@ export class SettingsView implements AppView {
     });
     return [browserAndUserscriptPage, ["Streaming websites:", ...streamingSiteLines].join("\n")];
   }
+}
+
+// TODO: Validate
+function sourcePriorityLabel(sourceKey: string): string {
+  if (sourceKey === "Other") return "Other (custom media)";
+  if (sourceKey === "TMDB") return "TMDB (This will enable showing episodes even if there is no way to play them back)";
+  return sourceKey;
+}
+
+// TODO: Validate
+/** Returns the order and enabled state of sourcePreferences as text, so two orders can be compared. */
+function sourceOrderAndEnabledJson(sourcePreferences: SourcePreferenceWithEpisodeCount[]): string {
+  return JSON.stringify(sourcePreferences.map(({ sourceKey, enabled }) => [sourceKey, enabled]));
 }
 
 // TODO: Validate

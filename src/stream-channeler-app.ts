@@ -27,7 +27,10 @@ export class StreamChannelerApp {
   private constructor(appRoot: HTMLElement, preferences: LocalAppStorage) {
     this.appRoot = appRoot;
     this.preferences = preferences;
-    this.api = new StreamChannelerApi(() => this.preferences.accessToken);
+    this.api = new StreamChannelerApi(
+      () => this.preferences.accessToken,
+      () => this.preferences.localSourcePreferences,
+    );
     this.accountSettings = new AccountSettingsRepository(this.api, this.preferences);
     this.guideRepository = new GuideRepository(this.api, this.preferences, this.accountSettings);
   }

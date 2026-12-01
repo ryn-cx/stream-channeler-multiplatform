@@ -1,7 +1,7 @@
 // TODO: Validate
 import { errorMessage } from "./load-errors";
 import type { LocalAppStorage } from "./local-app-storage";
-import type { ChannelRefreshSettings } from "./models";
+import type { ChannelRefreshSettings, SourcePreference, SourcePreferenceWithEpisodeCount } from "./models";
 import type { StreamChannelerApi } from "./stream-channeler-api";
 import { SerialTaskQueue } from "./task-queues";
 
@@ -75,6 +75,41 @@ export class AccountSettingsRepository {
       } catch (settingError) {
         console.warn(`Couldn't save ${channelId}'s refresh settings`, settingError);
         onFailure(`Couldn't save the channel's settings: ${errorMessage(settingError)}`);
+      }
+    });
+  }
+
+  // TODO: Validate
+  loadSourcePreferences(
+    readsSavedDefault: boolean,
+    onLoaded: (loadedSourcePreferences: SourcePreferenceWithEpisodeCount[]) => void,
+    onFailure: (failureMessage: string) => void,
+  ): void {
+    void this.accountSettingsQueue.run(async () => {
+      try {
+        onLoaded(await this.api.fetchSourcePreferences(readsSavedDefault));
+      } catch (sourcePreferencesError) {
+        console.warn("Couldn't load the source priority", sourcePreferencesError);
+        onFailure(`Couldn't load the source priority: ${errorMessage(sourcePreferencesError)}`);
+      }
+    });
+  }
+
+  // TODO: Validate
+  /** Saves sourcePreferences as the account's default and as this client's source priority. */
+  saveDefaultSourcePreferences(
+    sourcePreferences: SourcePreference[],
+    onSaved: () => void,
+    onFailure: (failureMessage: string) => void,
+  ): void {
+    void this.accountSettingsQueue.run(async () => {
+      try {
+        await this.api.updateDefaultSourcePreferences(sourcePreferences);
+        this.preferences.localSourcePreferences = sourcePreferences;
+        onSaved();
+      } catch (sourcePreferencesError) {
+        console.warn("Couldn't save the default source priority", sourcePreferencesError);
+        onFailure(`Couldn't save the default source priority: ${errorMessage(sourcePreferencesError)}`);
       }
     });
   }
