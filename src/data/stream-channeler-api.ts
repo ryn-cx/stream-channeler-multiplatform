@@ -26,6 +26,8 @@ import {
   type GuideScope,
   type GuideVideo,
   type GuideVideosPage,
+  type PotentialDuplicateEpisodeSettingChanges,
+  potentialDuplicateEpisodeSettingChangesJson,
   type SignedInUser,
   type SourcePreference,
   type SourcePreferenceWithEpisodeCount,
@@ -140,6 +142,18 @@ export class StreamChannelerApi {
       }),
     });
     return optionalObject(requiredObject(updatedPreferencesJson, "user"), "plugin_key_to_profile") ?? {};
+  }
+
+  // TODO: Validate
+  /** Saves the account's duplicate episode settings and returns the updated user. */
+  async updatePotentialDuplicateEpisodeSettings(
+    potentialDuplicateEpisodeSettingChanges: PotentialDuplicateEpisodeSettingChanges,
+  ): Promise<SignedInUser> {
+    const updatedPreferencesJson = await this.requestJson("PUT", apiUrl("/users/me/preferences"), "REQUIRED", {
+      body: JSON.stringify(potentialDuplicateEpisodeSettingChangesJson(potentialDuplicateEpisodeSettingChanges)),
+    });
+    const updatedUserJson = requiredObject(updatedPreferencesJson, "user");
+    return { username: requiredString(updatedUserJson, "username"), userJson: updatedUserJson };
   }
 
   // TODO: Validate
@@ -522,7 +536,6 @@ function guideVideo(
     titleId: requiredString(seasonJson, "title_id"),
     description: optionalString(episodeJson, "description"),
     episodeTitleVersions,
-    linkedTmdbEpisodeId: episodeTitleVersions === null ? null : optionalString(episodeJson, "tmdb_record_episode_id"),
   };
 }
 

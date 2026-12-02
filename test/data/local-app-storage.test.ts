@@ -46,6 +46,23 @@ describe("LocalAppStorage", () => {
     expect(localAppStorage.streamingProfileName("Hulu")).toBe("");
   });
 
+  it("reads the duplicate episode settings from the account and maps the API's sub or dub value", async () => {
+    gmValueKeyToStoredValue.set("accessToken", "token");
+    gmValueKeyToStoredValue.set("accountUserJson", {
+      shows_potential_duplicate_episodes: true,
+      sub_dub_choice: "dub",
+    });
+    const localAppStorage = await LocalAppStorage.load();
+    expect(localAppStorage.showsPotentialDuplicateEpisodes).toBe(true);
+    expect(localAppStorage.subDubChoice).toBe("DUB");
+  });
+
+  it("hides duplicates and allows both versions when the account has no duplicate episode settings", async () => {
+    const localAppStorage = await LocalAppStorage.load();
+    expect(localAppStorage.showsPotentialDuplicateEpisodes).toBe(false);
+    expect(localAppStorage.subDubChoice).toBe("BOTH");
+  });
+
   it("raises the minimum episode seed above every channel's seed and forgets the channel seeds", async () => {
     const localAppStorage = await LocalAppStorage.load();
     localAppStorage.saveLocalChannelEpisodeSeed("channel-1", 4);

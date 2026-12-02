@@ -1,5 +1,5 @@
 // TODO: Validate
-import { type JsonObject, optionalBoolean, optionalObject } from "./json-fields";
+import { type JsonObject, optionalBoolean, optionalObject, optionalString } from "./json-fields";
 
 export interface GuideVideo {
   episodeId: string;
@@ -20,8 +20,6 @@ export interface GuideVideo {
   description: string | null;
   /** TMDB's and the source website's titles, or null when the episode is not linked to TMDB. */
   episodeTitleVersions: EpisodeTitleVersions | null;
-  /** The TMDB episode the episode is linked to, or null when it is not linked to TMDB. */
-  linkedTmdbEpisodeId: string | null;
 }
 
 /** One website's version of an episode's titles. */
@@ -173,6 +171,18 @@ export type SubDubChoice = "BOTH" | "SUB" | "DUB";
 
 export const ALL_SUB_DUB_CHOICES: SubDubChoice[] = ["BOTH", "SUB", "DUB"];
 
+export const SUB_DUB_CHOICE_API_VALUES: Record<SubDubChoice, string> = {
+  BOTH: "both",
+  SUB: "sub",
+  DUB: "dub",
+};
+
+/** The account's duplicate episode settings to change. A setting that is left out keeps its saved value. */
+export interface PotentialDuplicateEpisodeSettingChanges {
+  showsPotentialDuplicateEpisodes?: boolean;
+  subDubChoice?: SubDubChoice;
+}
+
 export const GUIDE_SCOPE_QUERY_VALUES: Record<GuideScope, string> = {
   PUBLIC: "public",
   FAVORITES: "favorites",
@@ -226,4 +236,33 @@ export function accountRefreshSettingsFromJson(userJson: JsonObject): AccountRef
     shufflesEpisodesAutomatically: optionalBoolean(userJson, "shuffles_episodes_automatically") ?? false,
     channelIdToRefreshSettings,
   };
+}
+
+// TODO: Validate
+export function showsPotentialDuplicateEpisodesFromJson(userJson: JsonObject): boolean {
+  return optionalBoolean(userJson, "shows_potential_duplicate_episodes") ?? false;
+}
+
+// TODO: Validate
+export function subDubChoiceFromJson(userJson: JsonObject): SubDubChoice {
+  const subDubChoiceApiValue = optionalString(userJson, "sub_dub_choice");
+  return (
+    ALL_SUB_DUB_CHOICES.find((subDubChoice) => SUB_DUB_CHOICE_API_VALUES[subDubChoice] === subDubChoiceApiValue) ??
+    "BOTH"
+  );
+}
+
+// TODO: Validate
+export function potentialDuplicateEpisodeSettingChangesJson(
+  potentialDuplicateEpisodeSettingChanges: PotentialDuplicateEpisodeSettingChanges,
+): JsonObject {
+  const settingChangesJson: JsonObject = {};
+  if (potentialDuplicateEpisodeSettingChanges.showsPotentialDuplicateEpisodes !== undefined) {
+    settingChangesJson.shows_potential_duplicate_episodes =
+      potentialDuplicateEpisodeSettingChanges.showsPotentialDuplicateEpisodes;
+  }
+  if (potentialDuplicateEpisodeSettingChanges.subDubChoice !== undefined) {
+    settingChangesJson.sub_dub_choice = SUB_DUB_CHOICE_API_VALUES[potentialDuplicateEpisodeSettingChanges.subDubChoice];
+  }
+  return settingChangesJson;
 }

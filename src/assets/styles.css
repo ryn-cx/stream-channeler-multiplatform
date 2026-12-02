@@ -606,13 +606,15 @@ body {
 }
 
 .source-priority-editor,
-.source-priority-row-list {
+.source-priority-row-list,
+.duplicate-episodes-section {
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
 }
 
-.source-priority-editor[hidden] {
+.source-priority-editor[hidden],
+.duplicate-episodes-section[hidden] {
   display: none;
 }
 

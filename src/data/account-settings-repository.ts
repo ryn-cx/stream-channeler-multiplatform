@@ -1,7 +1,12 @@
 // TODO: Validate
 import { errorMessage } from "./load-errors";
 import type { LocalAppStorage } from "./local-app-storage";
-import type { ChannelRefreshSettings, SourcePreference, SourcePreferenceWithEpisodeCount } from "./models";
+import type {
+  ChannelRefreshSettings,
+  PotentialDuplicateEpisodeSettingChanges,
+  SourcePreference,
+  SourcePreferenceWithEpisodeCount,
+} from "./models";
 import type { StreamChannelerApi } from "./stream-channeler-api";
 import { SerialTaskQueue } from "./task-queues";
 
@@ -75,6 +80,26 @@ export class AccountSettingsRepository {
       } catch (settingError) {
         console.warn(`Couldn't save ${channelId}'s refresh settings`, settingError);
         onFailure(`Couldn't save the channel's settings: ${errorMessage(settingError)}`);
+      }
+    });
+  }
+
+  // TODO: Validate
+  /** Saves the account's duplicate episode settings and keeps the updated user on this device. */
+  updatePotentialDuplicateEpisodeSettings(
+    potentialDuplicateEpisodeSettingChanges: PotentialDuplicateEpisodeSettingChanges,
+    onSaved: () => void,
+    onFailure: (failureMessage: string) => void,
+  ): void {
+    void this.accountSettingsQueue.run(async () => {
+      try {
+        this.preferences.saveSignedInUser(
+          await this.api.updatePotentialDuplicateEpisodeSettings(potentialDuplicateEpisodeSettingChanges),
+        );
+        onSaved();
+      } catch (settingError) {
+        console.warn("Couldn't save the duplicate episode settings", settingError);
+        onFailure(`Couldn't save the duplicate episode settings: ${errorMessage(settingError)}`);
       }
     });
   }

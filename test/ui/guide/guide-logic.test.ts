@@ -29,7 +29,6 @@ function video(
     titleId: null,
     description: null,
     episodeTitleVersions: null,
-    linkedTmdbEpisodeId: null,
   };
 }
 

@@ -23,7 +23,6 @@ function video(episodeId: string): GuideVideo {
     titleId: null,
     description: null,
     episodeTitleVersions: null,
-    linkedTmdbEpisodeId: null,
   };
 }
 

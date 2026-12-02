@@ -9,7 +9,6 @@ import {
   type AfterVideoEnds,
   ALL_EPISODE_TITLE_CHOICES,
   ALL_GUIDE_SCOPES,
-  ALL_SUB_DUB_CHOICES,
   accountRefreshSettingsFromJson,
   type ChannelRefreshSettings,
   channelRefreshSettingsJson,
@@ -20,6 +19,8 @@ import {
   type SignedInUser,
   type SourcePreference,
   type SubDubChoice,
+  showsPotentialDuplicateEpisodesFromJson,
+  subDubChoiceFromJson,
 } from "./models";
 
 export const DEFAULT_MINIMUM_VIDEO_MINUTES = 0;
@@ -46,8 +47,6 @@ interface StoredValues {
   showsGuideSourceLogos: boolean;
   sizesGuideVideosByText: boolean;
   episodeTitleChoice: EpisodeTitleChoice;
-  showsPotentialDuplicateEpisodes: boolean;
-  subDubChoice: SubDubChoice;
   minimumVideoMinutes: number;
   guideDetailsHeightPercent: number;
   zoomPercent: number;
@@ -84,8 +83,6 @@ const DEFAULT_STORED_VALUES: StoredValues = {
   showsGuideSourceLogos: true,
   sizesGuideVideosByText: false,
   episodeTitleChoice: "TMDB_WITH_SOURCE_DIFFERENCES",
-  showsPotentialDuplicateEpisodes: false,
-  subDubChoice: "BOTH",
   minimumVideoMinutes: DEFAULT_MINIMUM_VIDEO_MINUTES,
   guideDetailsHeightPercent: DEFAULT_GUIDE_DETAILS_HEIGHT_PERCENT,
   zoomPercent: DEFAULT_ZOOM_PERCENT,
@@ -113,7 +110,6 @@ const STORED_VALUE_KEY_TO_ALLOWED_NAMES: Partial<Record<StoredValueKey, readonly
   afterVideoEnds: ["PLAY_NEXT_VIDEO", "RETURN_TO_GUIDE"],
   guideScope: ALL_GUIDE_SCOPES,
   episodeTitleChoice: ALL_EPISODE_TITLE_CHOICES,
-  subDubChoice: ALL_SUB_DUB_CHOICES,
 };
 
 // TODO: Validate
@@ -337,31 +333,15 @@ export class LocalAppStorage {
   }
 
   // TODO: Validate
-  /** Whether the guide shows episodes that look like duplicates of the one before them. Saved on this device only. */
   get showsPotentialDuplicateEpisodes(): boolean {
-    return this.storedValues.showsPotentialDuplicateEpisodes;
+    const accountUserJson = this.storedValues.accountUserJson;
+    return accountUserJson === null ? false : showsPotentialDuplicateEpisodesFromJson(accountUserJson);
   }
 
   // TODO: Validate
-  set showsPotentialDuplicateEpisodes(showsPotentialDuplicateEpisodes: boolean) {
-    void this.write({ showsPotentialDuplicateEpisodes });
-  }
-
-  // TODO: Validate
-  /** The saved sub or dub choice. It is saved on this device only. */
   get subDubChoice(): SubDubChoice {
-    return this.storedValues.subDubChoice;
-  }
-
-  // TODO: Validate
-  set subDubChoice(subDubChoice: SubDubChoice) {
-    void this.write({ subDubChoice });
-  }
-
-  // TODO: Validate
-  /** The sub or dub choice the guide applies. Somebody who is not signed in always sees both versions. */
-  get appliedSubDubChoice(): SubDubChoice {
-    return this.isSignedIn ? this.storedValues.subDubChoice : "BOTH";
+    const accountUserJson = this.storedValues.accountUserJson;
+    return accountUserJson === null ? "BOTH" : subDubChoiceFromJson(accountUserJson);
   }
 
   // TODO: Validate

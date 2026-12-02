@@ -9,6 +9,7 @@ import {
   ALL_EPISODE_TITLE_CHOICES,
   ALL_SUB_DUB_CHOICES,
   type EpisodeTitleChoice,
+  type PotentialDuplicateEpisodeSettingChanges,
   type SourcePreferenceWithEpisodeCount,
   type SubDubChoice,
 } from "../../data/models";
@@ -66,8 +67,7 @@ const DUPLICATE_EPISODES_NOTE =
   "When Show Potentially Duplicate Episodes is off, an episode is hidden when the episode just before it is on the " +
   "same site, is linked to the same TMDB episode, and has the same name on that site. Subtitled and dubbed versions " +
   "are not counted as duplicates. Allow Dub/Sub picks which version to show when a site lists an episode both " +
-  "subtitled and dubbed, and an episode with no other version is always shown. Allow Dub/Sub only applies while " +
-  "signed in. Saved on this device only.";
+  "subtitled and dubbed, and an episode with no other version is always shown. Saved to your account.";
 
 /** A switch's position. MIXED is for a switch covering several websites whose settings differ. */
 type SwitchState = boolean | "MIXED";
@@ -120,6 +120,7 @@ export class SettingsView implements AppView {
   private sourcePriorityTabIndex = -1;
   private readonly sourcePriorityStatusLabel = textLabel("", "settings-note");
   private readonly sourcePriorityEditor = document.createElement("div");
+  private readonly duplicateEpisodesSection = document.createElement("div");
   private readonly sourcePriorityRowList = document.createElement("div");
   private readonly saveSourcePriorityButton = actionButton("Save", () => this.saveSourcePriorityOnThisClient());
   private readonly saveSourcePriorityAsDefaultButton = actionButton("Save as default", () =>
@@ -198,6 +199,13 @@ export class SettingsView implements AppView {
       textLabel("Settings", "settings-title"),
       actionButton("Close", () => this.app.closeTopView()),
     );
+    this.duplicateEpisodesSection.className = "duplicate-episodes-section";
+    this.duplicateEpisodesSection.append(
+      sectionHeading("Duplicate Episodes"),
+      this.potentialDuplicateEpisodesButton,
+      ...this.subDubChoiceButtons.map(([, subDubChoiceButton]) => subDubChoiceButton),
+      textLabel(DUPLICATE_EPISODES_NOTE, "settings-note"),
+    );
     const generalSettingsPanel = settingsTabPanel();
     generalSettingsPanel.append(
       sectionHeading("Playback"),
@@ -225,10 +233,7 @@ export class SettingsView implements AppView {
       sectionHeading("Episode Titles"),
       ...this.episodeTitleChoiceButtons.map(([, episodeTitleChoiceButton]) => episodeTitleChoiceButton),
       textLabel(EPISODE_TITLES_NOTE, "settings-note"),
-      sectionHeading("Duplicate Episodes"),
-      this.potentialDuplicateEpisodesButton,
-      ...this.subDubChoiceButtons.map(([, subDubChoiceButton]) => subDubChoiceButton),
-      textLabel(DUPLICATE_EPISODES_NOTE, "settings-note"),
+      this.duplicateEpisodesSection,
       sectionHeading("Browser"),
       textLabel(BROWSER_AUTOPLAY_NOTE, "settings-note"),
       textLabel(upNextSpeechNote(), "settings-note"),
@@ -1107,6 +1112,7 @@ export class SettingsView implements AppView {
         preferences.episodeTitleChoice === episodeTitleChoice,
       );
     }
+    this.duplicateEpisodesSection.hidden = !preferences.isSignedIn;
     writeSwitchSettingRow(
       this.potentialDuplicateEpisodesButton,
       "Show Potentially Duplicate Episodes",
@@ -1181,14 +1187,37 @@ export class SettingsView implements AppView {
 
   // TODO: Validate
   private togglePotentialDuplicateEpisodes(): void {
-    this.app.preferences.showsPotentialDuplicateEpisodes = !this.app.preferences.showsPotentialDuplicateEpisodes;
-    this.renderSettings();
+    this.savePotentialDuplicateEpisodeSettings({
+      showsPotentialDuplicateEpisodes: !this.app.preferences.showsPotentialDuplicateEpisodes,
+    });
   }
 
   // TODO: Validate
   private chooseSubDubChoice(subDubChoice: SubDubChoice): void {
-    this.app.preferences.subDubChoice = subDubChoice;
-    this.renderSettings();
+    this.savePotentialDuplicateEpisodeSettings({ subDubChoice });
+  }
+
+  // TODO: Validate
+  /** Saves the changed settings to the account, then reloads the guide so its channels are filtered again. */
+  private savePotentialDuplicateEpisodeSettings(
+    potentialDuplicateEpisodeSettingChanges: PotentialDuplicateEpisodeSettingChanges,
+  ): void {
+    if (!this.app.preferences.isSignedIn) return;
+    this.app.accountSettings.updatePotentialDuplicateEpisodeSettings(
+      potentialDuplicateEpisodeSettingChanges,
+      () => {
+        this.app.guideRepository.refresh();
+        if (this.rootElement.isConnected) this.renderSettings();
+      },
+      (failureMessage) => {
+        if (!this.rootElement.isConnected) return;
+        showDialog(this.app.remoteInput, {
+          title: "Something went wrong",
+          message: failureMessage,
+          buttons: [{ label: "OK" }],
+        });
+      },
+    );
   }
 
   // TODO: Validate
