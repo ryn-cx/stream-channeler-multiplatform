@@ -1,6 +1,6 @@
 {
   "name": "stream-channeler-multiplatform",
-  "version": "0.1.0",
+  "version": "0.2.3",
   "private": true,
   "description": "Watch your Stream Channeler channels in the browser, with a program guide that plays the next episode for you.",
   "license": "AGPL-3.0-only",
