@@ -39,6 +39,7 @@ async function startTopFramePlayerPage(pageSite: StreamingSite): Promise<boolean
     return false;
   }
   const profilePickerSetup = await profilePickerSetupFor(preferences, pageSite, monitoredPlayback);
+  pageSite.preparePlayerPage?.();
   new PlaybackMonitor(preferences, monitoredPlayback, pageSite, profilePickerSetup).start();
   return true;
 }

@@ -20,4 +20,6 @@ module.exports = [
   "pbs.org",
   "nhk.or.jp",
   "archive.org",
+  "drive.google.com",
+  "youtube.googleapis.com",
 ];

@@ -7,6 +7,7 @@ import type { FillWindowStyle } from "../screenautomation/window-filler";
 import { primeVideoSite } from "./amazon-prime-video";
 import { crunchyrollSite } from "./crunchyroll";
 import { disneyPlusSite } from "./disney-plus";
+import { googleDriveSite } from "./google-drive";
 import { hboMaxSite } from "./hbo-max";
 import { hidiveSite } from "./hidive";
 import { huluSite } from "./hulu";
@@ -59,6 +60,11 @@ export interface StreamingSite {
    */
   findPlayButton?: () => HTMLElement | null;
   fillWindowStyle?: FillWindowStyle;
+  /**
+   * Changes the site's page before the player page starts watching the video. It only runs in the tab that was opened
+   * to watch a video, so the site's other pages are left alone.
+   */
+  preparePlayerPage?: () => void;
   /** Returns the profiles shown on the site's profile screen, or an empty list when the screen is not showing. */
   profileButtons?: () => ProfileButton[];
   /** Returns the site's PIN fields while its PIN screen is showing, or null otherwise. */
@@ -88,6 +94,7 @@ export const ALL_STREAMING_SITES: StreamingSite[] = [
   pbsSite,
   nhkWorldSite,
   archiveOrgSite,
+  googleDriveSite,
 ];
 
 // TODO: Validate

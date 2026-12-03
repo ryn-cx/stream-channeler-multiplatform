@@ -76,6 +76,7 @@ repository, because they contain account details and copyrighted page content.
 | Crunchyroll | Video `ended` | S | No. Both recordings stopped at the Cloudflare check before the video played. |
 | HIDIVE | Video `ended` | S | No. The recording never reached a playing video. |
 | Internet Archive | Video `ended` | S | No recording. |
+| Google Drive | Video `ended` | S | No recording. A scripted Edge check played a direct stream to its `ended` event. |
 | Hulu | Address change | A | Yes |
 | Netflix | Address change | A | Yes |
 | HBO Max | Address change | A | Yes |
