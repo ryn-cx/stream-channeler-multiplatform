@@ -62,7 +62,9 @@ export function askChildFramesToPauseVideo(): void {
 }
 
 // TODO: Validate
-/** Asks every child frame to click its site's play button, for sites whose player sits in a frame, such as PBS. */
+/**
+ * Some sites, such as PBS, put their player in a frame. This asks every child frame to click its site's play button.
+ */
 export function askChildFramesToClickPlayButton(): void {
   postToChildFrames({ source: FRAME_MESSAGE_SOURCE, type: "click-play-button" });
 }

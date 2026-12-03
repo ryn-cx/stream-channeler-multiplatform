@@ -3,9 +3,9 @@ export interface ProfileButton {
   button: HTMLElement;
 }
 
+// TODO: Validate
 /**
- * Returns each profile button when the names are inside of the profile button.
- * button.
+ * Some sites put each profile's name inside its profile button. On those sites, this returns each profile button.
  */
 export function findProfileButtonsInside(profileButtonSelector: string, profileNameSelector: string): ProfileButton[] {
   const profileButtonElements = document.querySelectorAll<HTMLElement>(profileButtonSelector);
@@ -21,8 +21,9 @@ export function findProfileButtonsInside(profileButtonSelector: string, profileN
   });
 }
 
+// TODO: Validate
 /**
- * Returns each profile button when the names are next to the profile button.
+ * Some sites put each profile's name next to its profile button. On those sites, this returns each profile button.
  */
 export function findProfileButtonsNextTo(profileButtonSelector: string, profileNameSelector: string): ProfileButton[] {
   const profileButtonElements = document.querySelectorAll<HTMLElement>(profileButtonSelector);

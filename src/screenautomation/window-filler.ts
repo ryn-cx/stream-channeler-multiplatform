@@ -22,7 +22,7 @@ export interface ShadowRootFillStyle {
 export interface FillWindowStyle {
   /** The CSS added to the page. Each rule starts with FILLS_WINDOW_SELECTOR. */
   pageStyle: string;
-  /** Extra CSS for a site whose player sits inside a web component's shadow root. */
+  /** Some sites put their player inside a web component's shadow root. This is the extra CSS for those sites. */
   shadowRootStyle?: ShadowRootFillStyle;
 }
 

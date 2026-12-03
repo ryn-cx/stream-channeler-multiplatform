@@ -78,8 +78,8 @@ export class GuideCache {
 
 // TODO: Validate
 /**
- * Read a guide cache saved by an earlier run, filling in defaults for missing fields the way the Android app reads its
- * cache file. Throws a JsonShapeError when the saved value or one of its channels or videos can't be read.
+ * Read a guide cache saved by an earlier run. Like the Android app reading its cache file, it fills in defaults for
+ * missing fields. Throws a JsonShapeError when the saved value or one of its channels or videos can't be read.
  */
 export function cachedGuideFromStoredValue(storedGuideCache: unknown): CachedGuide {
   if (!isJsonObject(storedGuideCache)) throw new JsonShapeError("the guide cache is not an object");
@@ -135,7 +135,10 @@ function cachedGuideVideo(cachedVideoJson: JsonObject): GuideVideo {
 }
 
 // TODO: Validate
-/** Returns a cached video's TMDB and source titles, or null when it has none, as in a cache saved before they were. */
+/**
+ * Returns a cached video's TMDB and source titles. A cache saved before these titles were added has none, and then
+ * this returns null.
+ */
 function cachedEpisodeTitleVersions(cachedVideoJson: JsonObject): EpisodeTitleVersions | null {
   const cachedEpisodeTitleVersionsJson = optionalObject(cachedVideoJson, "episodeTitleVersions");
   if (cachedEpisodeTitleVersionsJson === null) return null;

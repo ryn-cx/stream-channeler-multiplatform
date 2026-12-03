@@ -40,8 +40,8 @@ interface UnmonitoredPageActions {
 
 // TODO: Validate
 /**
- * Shows the debug overlay on a streaming page that Stream Channeler is not watching, such as one opened from a link,
- * while the userscript menu's always-show switch is on. It lists what the site's finders see on the page, so the
+ * While the userscript menu's always-show switch is on, this shows the debug overlay on streaming pages that Stream
+ * Channeler is not watching, such as one opened from a link. It lists what the site's finders see on the page, so the
  * finders can be checked without launching a video from the guide.
  */
 export async function startUnmonitoredDebugOverlay(pageSite: StreamingSite): Promise<void> {
@@ -146,8 +146,8 @@ function unmonitoredEndDetectorFor(
 
 // TODO: Validate
 /**
- * Fills the window while the debug overlay shows and its fill switch is on, and restores the page otherwise. The switch
- * is saved, so a reload or another page of the same kind fills the window again.
+ * While the debug overlay shows and its fill switch is on, this fills the window. Otherwise it restores the page. The
+ * switch is saved, so a reload or another page of the same kind fills the window again.
  */
 function syncWindowFill(preferences: LocalAppStorage, unmonitoredWindowFiller: WindowFiller): void {
   const shouldFillWindow = preferences.alwaysShowsPlayerPageOverlay && preferences.unmonitoredOverlayFillsWindow;

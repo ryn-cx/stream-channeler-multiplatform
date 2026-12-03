@@ -35,9 +35,10 @@ export interface PlayerButton {
   /** Returns the button while it is showing, or null otherwise. */
   find: () => HTMLElement | null;
   /**
-   * Returns the button that cancels the site's own countdown on this button while it is showing, or null otherwise. The
-   * player page clicks it unless this button appearing is one of the moments that play the next episode, so the rest
-   * of the video plays out instead of the site moving on early.
+   * Returns the button that cancels the site's own countdown on this button while it is showing, or null otherwise.
+   * If this button appearing is one of the moments that play the next episode, the player page leaves the cancel
+   * button alone. Otherwise it clicks the cancel button, so the rest of the video plays out instead of the site moving
+   * on early.
    */
   findDismissButton?: () => HTMLElement | null;
 }
@@ -50,8 +51,9 @@ export interface StreamingSite {
   /** Builds the rule that finishes the video when the episode ends. */
   playbackEndDetection: () => PlaybackEndRule;
   /**
-   * Selects the videos that play the episode itself, for a site that plays its ads in separate videos. Only these
-   * videos' ended events can end the episode, so an ad that ends does not. Every video counts when this is missing.
+   * Some sites play their ads in separate videos. On those sites, this selects the videos that play the episode
+   * itself. Only these videos' ended events can end the episode, so an ad that ends does not. When this is missing,
+   * every video counts.
    */
   episodeVideoSelector?: string;
   // The buttons the site shows over its video. PLAYER_BUTTON_KINDS says what each kind of button is used for.
@@ -61,8 +63,8 @@ export interface StreamingSite {
   skipPreviewButton?: PlayerButton;
   nextEpisodeButton?: PlayerButton;
   /**
-   * Returns the button that starts the video on a site that waits for a click to play, or null when it is not showing.
-   * The player page clicks it until playback starts.
+   * Some sites wait for a click before they play. On those sites, this returns the button that starts the video, or
+   * null when the button is not showing. The player page clicks it until playback starts.
    */
   findPlayButton?: () => HTMLElement | null;
   fillWindowStyle?: FillWindowStyle;

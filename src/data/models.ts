@@ -166,7 +166,7 @@ export const ALL_EPISODE_TITLE_CHOICES: EpisodeTitleChoice[] = [
   "SOURCE",
 ];
 
-/** Which version the guide shows when a website lists an episode both subtitled and dubbed. */
+/** Some websites list an episode both subtitled and dubbed. This is which of the two versions the guide shows. */
 export type SubDubChoice = "BOTH" | "SUB" | "DUB";
 
 export const ALL_SUB_DUB_CHOICES: SubDubChoice[] = ["BOTH", "SUB", "DUB"];

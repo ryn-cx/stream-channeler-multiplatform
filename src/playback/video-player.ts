@@ -79,8 +79,8 @@ export function nextVideoInPlayedOrLatestOrder(
 
 // TODO: Validate
 /**
- * Returns the video before the ended one, in the episode order saved when the video was launched. Falls back to
- * the latest guide's order when the saved order has no video before it.
+ * Returns the video before the ended one. It uses the episode order that was saved when the video was launched. When
+ * the saved order has no video before it, it uses the latest guide's order instead.
  */
 export function previousVideoInPlayedOrLatestOrder(
   endedPlayback: ActivePlayback,

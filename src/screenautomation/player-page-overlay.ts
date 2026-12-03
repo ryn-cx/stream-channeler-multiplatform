@@ -64,7 +64,10 @@ const PLAYER_PAGE_OVERLAY_STYLE = `
 `;
 
 export interface PlayerPageControl {
-  /** The button's text, or a function that returns it for a button whose text changes, such as an on/off switch. */
+  /**
+   * The button's text. Some buttons' text changes, such as an on/off switch's. For those buttons, this is a function
+   * that returns the text.
+   */
   label: string | (() => string);
   onSelected: () => void;
 }

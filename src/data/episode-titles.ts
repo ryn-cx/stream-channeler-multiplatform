@@ -92,7 +92,7 @@ export function guideButtonEpisodeTitles(
 }
 
 // TODO: Validate
-/** Returns whether a name only restates its label and number, such as "Season 2", ignoring case. */
+/** Returns whether a name only restates its label and number, such as "Season 2". Case is ignored. */
 function nameMatchesNumber(numberLabel: string, labelledNumber: number, labelledName: string): boolean {
   return labelledName.trim().toLowerCase() === `${numberLabel.toLowerCase()} ${labelledNumber}`;
 }
@@ -112,7 +112,9 @@ function formatNumberedLine(
 }
 
 // TODO: Validate
-/** Returns an episode's name prefixed by its episode number when it has one, like the website's episode cards. */
+/**
+ * Returns an episode's name. When the episode has a number, the number comes first, as on the website's episode cards.
+ */
 function formatEpisodeLine(episodeTitles: EpisodeTitles): string {
   const episodeName = episodeTitles.episodeName ?? "Untitled";
   return episodeTitles.episodeNumber === null ? episodeName : `${episodeTitles.episodeNumber}. ${episodeName}`;
@@ -136,8 +138,9 @@ function seasonNameForComparison(episodeTitles: EpisodeTitles): string | null {
 
 // TODO: Validate
 /**
- * Returns the primary website's line with the other website's line attached when differences are shown, the other
- * website has the line, and any of the values it shows differ. A missing primary line is replaced by the other line.
+ * Returns the primary website's line. The other website's line is attached to it when three things are true:
+ * differences are shown, the other website has the line, and any of the values it shows differ. A missing primary line
+ * is replaced by the other line.
  */
 function primaryLineWithDifferingOtherLine(
   primaryLineText: string | null,

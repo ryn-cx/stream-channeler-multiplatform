@@ -152,9 +152,9 @@ export class WebProfilePicker {
 
   // TODO: Validate
   /**
-   * Opens the video's address again when the picker picked a profile or entered the PIN, and the site then sent the
-   * page to its pathAfterProfileScreen instead of the video. Returns whether it did. The picker disarms first, so a
-   * site that keeps sending the page away is not reopened over and over.
+   * After the picker picks a profile or enters the PIN, some sites send the page to their pathAfterProfileScreen
+   * instead of the video. When that happens, this opens the video's address again. Returns whether it did. The picker
+   * disarms first, so a site that keeps sending the page away is not reopened over and over.
    */
   private reopenVideoIfSentAway(): boolean {
     const pathAfterProfileScreen = this.pageSite.pathAfterProfileScreen;
