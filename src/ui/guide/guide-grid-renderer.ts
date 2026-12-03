@@ -2,6 +2,7 @@
 import { guideButtonEpisodeTitles } from "../../data/episode-titles";
 import { type EpisodeTitleChoice, formatChannelNumber, type GuideVideo } from "../../data/models";
 import { type ImageLoader, imageHeight, imageWidth, type LoadedImage } from "../common/image-loader";
+import { sourceFaviconDrawSize } from "../common/source-favicon";
 import { UiColors } from "../common/ui";
 import { channelLogoNeedsLightBackground } from "./channel-logo-background";
 import {
@@ -87,8 +88,15 @@ export class GuideGridRenderer {
       canvasContext.font = this.font(12, false);
       widestTextWidth = Math.max(widestTextWidth, canvasContext.measureText(shownEpisodeTitles.episodeLabel).width);
     }
+    const faviconHeightPx = this.metrics.dp(20);
+    const cachedFaviconImage = showsSourceLogos ? this.imageLoader.cachedImage(video.faviconUrl) : null;
+    // A favicon that has not loaded yet is counted as square, like most favicons.
+    const faviconDrawnWidthPx =
+      cachedFaviconImage === null
+        ? faviconHeightPx
+        : sourceFaviconDrawSize(cachedFaviconImage, faviconHeightPx).drawnFaviconWidthPx;
     const faviconWidth =
-      showsSourceLogos && video.faviconUrl !== null ? this.metrics.dp(20) + this.metrics.cellPaddingPx * 0.75 : 0;
+      showsSourceLogos && video.faviconUrl !== null ? faviconDrawnWidthPx + this.metrics.cellPaddingPx * 0.75 : 0;
     // The extra pixel is the cell's right border.
     const cellWidth = this.metrics.cellPaddingPx * 2 + faviconWidth + widestTextWidth + 1;
     return Math.max(1, Math.ceil(cellWidth / this.metrics.pixelsPerMinute));
@@ -324,17 +332,24 @@ export class GuideGridRenderer {
     canvasContext.rect(cellRect.left, cellRect.top, cellRect.right - cellRect.left, cellRect.bottom - cellRect.top);
     canvasContext.clip();
     let textLeft = Math.max(cellRect.left, this.metrics.channelColumnWidthPx) + this.metrics.cellPaddingPx;
-    const faviconSizePx = this.metrics.dp(20);
+    const faviconHeightPx = this.metrics.dp(20);
     const faviconImage = this.drawState.showsSourceLogos ? this.imageLoader.cachedImage(video.faviconUrl) : null;
     if (this.drawState.showsSourceLogos && faviconImage === null && video.faviconUrl !== null) {
       this.imageLoader.loadImage(video.faviconUrl, false, () => this.invalidate());
     }
-    if (faviconImage !== null && cellRect.right - textLeft > faviconSizePx * 2) {
-      const faviconTop = Math.round((cellRect.top + cellRect.bottom) / 2 - faviconSizePx / 2);
+    if (faviconImage !== null && cellRect.right - textLeft > faviconHeightPx * 2) {
+      const { drawnFaviconWidthPx, drawnFaviconHeightPx } = sourceFaviconDrawSize(faviconImage, faviconHeightPx);
+      const faviconTop = Math.round((cellRect.top + cellRect.bottom) / 2 - drawnFaviconHeightPx / 2);
       canvasContext.globalAlpha = cellAlpha;
-      canvasContext.drawImage(faviconImage, Math.round(textLeft), faviconTop, faviconSizePx, faviconSizePx);
+      canvasContext.drawImage(
+        faviconImage,
+        Math.round(textLeft),
+        faviconTop,
+        drawnFaviconWidthPx,
+        drawnFaviconHeightPx,
+      );
       canvasContext.globalAlpha = 1;
-      textLeft += faviconSizePx + this.metrics.cellPaddingPx * 0.75;
+      textLeft += drawnFaviconWidthPx + this.metrics.cellPaddingPx * 0.75;
     }
     const availableTextWidth = cellRect.right - textLeft - this.metrics.cellPaddingPx;
     if (availableTextWidth > 0) {

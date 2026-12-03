@@ -217,7 +217,19 @@ body {
 }
 
 /* The icon inside the parentheses of a line's differing version from the other website, sized to the text. */
+/* Some sources' favicons are wide tiles, not squares. A favicon keeps the height its own rule sets in
+   --source-favicon-height, and its width follows its aspect ratio up to 1.5 times that height (the
+   SOURCE_FAVICON_MAX_WIDTH_TO_HEIGHT_RATIO of source-favicon.ts). object-fit shrinks a wider favicon to fit
+   without cropping or stretching it. */
+.source-favicon {
+  width: auto;
+  max-width: calc(var(--source-favicon-height) * 1.5);
+  height: var(--source-favicon-height);
+  object-fit: contain;
+}
+
 .inline-website-icon {
+  --source-favicon-height: 1em;
   width: auto;
   height: 1em;
   margin-right: 0.25em;
@@ -225,9 +237,8 @@ body {
 }
 
 .detail-source-favicon {
+  --source-favicon-height: 1.25rem;
   flex: 0 0 auto;
-  width: 1.25rem;
-  height: 1.25rem;
 }
 
 .detail-action-hint {
@@ -566,10 +577,8 @@ body {
 }
 
 .settings-tab-favicon {
-  width: 1.25rem;
-  height: 1.25rem;
+  --source-favicon-height: 1.25rem;
   flex-shrink: 0;
-  object-fit: contain;
 }
 
 .settings-tab-panel {
@@ -643,9 +652,7 @@ body {
 }
 
 .setting-button-favicon {
-  width: 1.25rem;
-  height: 1.25rem;
-  object-fit: contain;
+  --source-favicon-height: 1.25rem;
 }
 
 .up-next-layer {

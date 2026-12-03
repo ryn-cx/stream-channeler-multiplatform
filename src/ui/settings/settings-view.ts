@@ -269,7 +269,7 @@ export class SettingsView implements AppView {
     const settingsTabButton = actionButton(tabName, () => this.showSettingsTab(settingsTabIndex), "settings-tab");
     if (tabFaviconUrl !== null) {
       const tabFaviconImage = document.createElement("img");
-      tabFaviconImage.className = "settings-tab-favicon";
+      tabFaviconImage.className = "source-favicon settings-tab-favicon";
       tabFaviconImage.alt = "";
       this.app.imageLoader.loadInto(tabFaviconImage, tabFaviconUrl);
       settingsTabButton.prepend(tabFaviconImage);
@@ -786,7 +786,7 @@ export class SettingsView implements AppView {
     if (sourceKey === "TMDB") sourceEnabledLabel.classList.add("settings-red-warning");
     if (sourcePreference.faviconUrl !== null) {
       const sourceFavicon = document.createElement("img");
-      sourceFavicon.className = "setting-button-favicon";
+      sourceFavicon.className = "source-favicon setting-button-favicon";
       sourceFavicon.alt = "";
       this.app.imageLoader.loadInto(sourceFavicon, sourcePreference.faviconUrl);
       sourceEnabledButton.prepend(sourceFavicon);
@@ -927,7 +927,7 @@ export class SettingsView implements AppView {
     streamingSiteFaviconRow.className = "setting-button-favicons";
     for (const streamingSite of streamingSites) {
       const streamingSiteFavicon = document.createElement("img");
-      streamingSiteFavicon.className = "setting-button-favicon";
+      streamingSiteFavicon.className = "source-favicon setting-button-favicon";
       streamingSiteFavicon.alt = streamingSite.pluginKey;
       streamingSiteFavicon.title = streamingSite.pluginKey;
       this.app.imageLoader.loadInto(streamingSiteFavicon, streamingSite.faviconUrl);

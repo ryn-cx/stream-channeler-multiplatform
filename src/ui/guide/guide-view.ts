@@ -109,7 +109,7 @@ export class GuideView implements AppView, GuideGridListener {
     this.detailAiredText = textLabel("", "detail-aired-and-duration");
     this.detailAiringTimeAndDurationText = textLabel("", "detail-aired-and-duration");
     this.detailSourceFaviconImage = document.createElement("img");
-    this.detailSourceFaviconImage.className = "detail-source-favicon";
+    this.detailSourceFaviconImage.className = "source-favicon detail-source-favicon";
     this.detailSourceFaviconImage.alt = "";
     this.detailActionHintText = textLabel("", "detail-action-hint");
     this.detailDescriptionText = textLabel("", "detail-description");
@@ -691,6 +691,7 @@ export class GuideView implements AppView, GuideGridListener {
       otherWebsiteIcon.alt = "TMDB";
       otherWebsiteIcon.src = tmdbLogoSvgDataUrl;
     } else {
+      otherWebsiteIcon.classList.add("source-favicon");
       otherWebsiteIcon.alt = streamingSiteName(video);
       this.app.imageLoader.loadInto(otherWebsiteIcon, video.faviconUrl);
     }
