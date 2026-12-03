@@ -48,6 +48,7 @@ channel by interacting with the streaming websites that host the videos. Channel
 | Peacock            | ✔️         | ✔️              | ✅               | ✔️                | ✔️                | ✅                      | ✅                      | ✅                          | ✅                | ✅         | ✔️                   |
 | Plex               | ✔️         | ✔️              | ✔️              | ✔️                | ✔️                | ✔️                     | ✔️                     | ✅                          | ✔️               | ✔️        | ✔️                   |
 | Pluto TV           | ✔️         | ✅               | ✔️              | ✔️                | ✔️                | ✅                      | ✅                      | ✅                          | ✔️               | ✔️        | ✔️                   |
+| The Roku Channel   | ✔️         | ✔️              | ✅               | ✔️                | ✔️                | ✅                      | ✅                      | ✅                          | ✔️               | ✔️        | ✔️                   |
 | Tubi               | ✔️         | ✔️              | ✔️              | ✔️                | ✔️                | ✅                      | ✅                      | ✅                          | ✔️               | ✔️        | ✅                    |
 | YouTube            | ✔️         | ✔️              | ✔️              | ✔️                | ✔️                | ✔️                     | ✔️                     | ✅                          | ✔️               | ✔️        | ✅                    |
 
