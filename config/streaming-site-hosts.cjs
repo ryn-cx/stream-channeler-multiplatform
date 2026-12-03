@@ -22,4 +22,5 @@ module.exports = [
   "archive.org",
   "drive.google.com",
   "youtube.googleapis.com",
+  "watch.plex.tv",
 ];

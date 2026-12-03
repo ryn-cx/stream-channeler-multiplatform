@@ -71,3 +71,17 @@ export function findEveryVideo(pageDocument: Document): HTMLVideoElement[] {
   videosIn(pageDocument, foundVideos);
   return foundVideos;
 }
+
+// TODO: Validate
+/**
+ * Returns the videos whose ended event can end the episode. These are the videos that match episodeVideoSelector, or
+ * every video when the site does not give a selector.
+ */
+export function findEpisodeVideos(
+  pageDocument: Document,
+  episodeVideoSelector: string | undefined,
+): HTMLVideoElement[] {
+  const everyVideo = findEveryVideo(pageDocument);
+  if (episodeVideoSelector === undefined) return everyVideo;
+  return everyVideo.filter((pageVideo) => pageVideo.matches(episodeVideoSelector));
+}

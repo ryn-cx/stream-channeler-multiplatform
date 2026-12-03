@@ -1,7 +1,7 @@
 // TODO: Validate
 import { LocalAppStorage } from "../data/local-app-storage";
 import { lastEndedMediaSignal, listenForMediaEnded } from "../mediasessions/media-ended-signals";
-import { findEveryVideo, findMainVideo, observeVideo } from "../mediasessions/video-observation";
+import { findEpisodeVideos, findMainVideo, observeVideo } from "../mediasessions/video-observation";
 import { AdSilencer } from "../playback/ads/ad-silencer";
 import { AdWatcher } from "../playback/ads/ad-watcher";
 import { type EpisodeState, PlaybackEndDetector } from "../playback/playback-end-detector";
@@ -269,7 +269,7 @@ function checkForEnd(
   if (checkedMomentsKey !== unmonitoredEndCheck.endDetectorCheckedMomentsKey) {
     Object.assign(unmonitoredEndCheck, unmonitoredEndDetectorFor(preferences, pageSite), { latestEpisodeState: null });
   }
-  listenForMediaEnded(findEveryVideo(document));
+  listenForMediaEnded(findEpisodeVideos(document, pageSite.episodeVideoSelector));
   const now = Date.now();
   const mainVideo = findMainVideo(document);
   const episodeState = unmonitoredEndCheck.unmonitoredEndDetector.evaluate(

@@ -9,7 +9,7 @@ import {
   isVideoObservationFromFrame,
 } from "../mediasessions/frame-messages";
 import { lastEndedMediaSignal, listenForMediaEnded } from "../mediasessions/media-ended-signals";
-import { findEveryVideo, findMainVideo, observeVideo, pauseEveryVideo } from "../mediasessions/video-observation";
+import { findEpisodeVideos, findMainVideo, observeVideo, pauseEveryVideo } from "../mediasessions/video-observation";
 import { type ProfilePickerSetup, recordProfilePickerProgress } from "../profiles/profile-picker";
 import { WebProfilePicker } from "../profiles/web-profile-picker";
 import {
@@ -235,7 +235,7 @@ export class PlaybackMonitor {
 
   // TODO: Validate
   private onMediaTick(): void {
-    listenForMediaEnded(findEveryVideo(document));
+    listenForMediaEnded(findEpisodeVideos(document, this.pageSite.episodeVideoSelector));
     const mainVideo = findMainVideo(document);
     // A new video element means the site built a new player, and the new player needs to measure the filled window.
     if (mainVideo !== this.latestMainVideo) this.windowFiller?.relayOutPlayer();

@@ -17,6 +17,7 @@ import { nhkWorldSite } from "./nhk-world";
 import { paramountPlusSite } from "./paramount-plus";
 import { pbsSite } from "./pbs";
 import { peacockSite } from "./peacock";
+import { plexSite } from "./plex";
 import { plutoTvSite } from "./pluto-tv";
 import { rokuChannelSite } from "./roku-channel";
 import { tubiSite } from "./tubi";
@@ -48,6 +49,11 @@ export interface StreamingSite {
   faviconUrl: string;
   /** Builds the rule that finishes the video when the episode ends. */
   playbackEndDetection: () => PlaybackEndRule;
+  /**
+   * Selects the videos that play the episode itself, for a site that plays its ads in separate videos. Only these
+   * videos' ended events can end the episode, so an ad that ends does not. Every video counts when this is missing.
+   */
+  episodeVideoSelector?: string;
   // The buttons the site shows over its video. PLAYER_BUTTON_KINDS says what each kind of button is used for.
   skipIntroButton?: PlayerButton;
   skipRecapButton?: PlayerButton;
@@ -95,6 +101,7 @@ export const ALL_STREAMING_SITES: StreamingSite[] = [
   nhkWorldSite,
   archiveOrgSite,
   googleDriveSite,
+  plexSite,
 ];
 
 // TODO: Validate

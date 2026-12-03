@@ -77,6 +77,7 @@ repository, because they contain account details and copyrighted page content.
 | HIDIVE | Video `ended` | S | No. The recording never reached a playing video. |
 | Internet Archive | Video `ended` | S | No recording. |
 | Google Drive | Video `ended` | S | No recording. A scripted Edge check played a direct stream to its `ended` event. |
+| Plex | Video `ended` of the `blob:` episode video | S | No. A scripted Chrome check played an episode to its `ended` event. Ads play in separate videos that fire their own `ended` events, so only the episode's video is listened to. |
 | Hulu | Address change | A | Yes |
 | Netflix | Address change | A | Yes |
 | HBO Max | Address change | A | Yes |
