@@ -30,7 +30,7 @@ import {
   potentialDuplicateEpisodeSettingChangesJson,
   type SignedInUser,
   type SourcePreference,
-  type SourcePreferenceWithEpisodeCount,
+  type SourcePreferenceWithEpisodeAvailability,
 } from "./models";
 
 export const API_ORIGIN = "https://api.streamchanneler.com";
@@ -161,7 +161,7 @@ export class StreamChannelerApi {
    * Returns every source with its episode count, in the order that requests from this client apply. With
    * readsSavedDefault, returns the account's saved default order instead.
    */
-  async fetchSourcePreferences(readsSavedDefault: boolean): Promise<SourcePreferenceWithEpisodeCount[]> {
+  async fetchSourcePreferences(readsSavedDefault: boolean): Promise<SourcePreferenceWithEpisodeAvailability[]> {
     const sourcePreferencesQuery: [string, string][] = readsSavedDefault ? [["saved_default", "true"]] : [];
     const sourcePreferencesResponseText = await this.request(
       "GET",
@@ -172,7 +172,7 @@ export class StreamChannelerApi {
       sourceKey: requiredString(sourcePreferenceJson, "source_key"),
       enabled: requiredBoolean(sourcePreferenceJson, "enabled"),
       faviconUrl: resolveAssetUrl(optionalString(sourcePreferenceJson, "favicon_url")),
-      episodeCount: requiredNumber(sourcePreferenceJson, "episode_count"),
+      hasEpisodes: requiredBoolean(sourcePreferenceJson, "has_episodes"),
     }));
   }
 

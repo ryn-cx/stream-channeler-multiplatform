@@ -83,9 +83,9 @@ export interface SourcePreference {
   enabled: boolean;
 }
 
-export interface SourcePreferenceWithEpisodeCount extends SourcePreference {
+export interface SourcePreferenceWithEpisodeAvailability extends SourcePreference {
   faviconUrl: string | null;
-  episodeCount: number;
+  hasEpisodes: boolean;
 }
 
 export interface SignedInUser {

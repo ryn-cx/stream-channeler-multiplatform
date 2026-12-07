@@ -5,7 +5,7 @@ import type {
   ChannelRefreshSettings,
   PotentialDuplicateEpisodeSettingChanges,
   SourcePreference,
-  SourcePreferenceWithEpisodeCount,
+  SourcePreferenceWithEpisodeAvailability,
 } from "./models";
 import type { StreamChannelerApi } from "./stream-channeler-api";
 import { SerialTaskQueue } from "./task-queues";
@@ -107,7 +107,7 @@ export class AccountSettingsRepository {
   // TODO: Validate
   loadSourcePreferences(
     readsSavedDefault: boolean,
-    onLoaded: (loadedSourcePreferences: SourcePreferenceWithEpisodeCount[]) => void,
+    onLoaded: (loadedSourcePreferences: SourcePreferenceWithEpisodeAvailability[]) => void,
     onFailure: (failureMessage: string) => void,
   ): void {
     void this.accountSettingsQueue.run(async () => {

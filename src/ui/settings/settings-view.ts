@@ -10,7 +10,7 @@ import {
   ALL_SUB_DUB_CHOICES,
   type EpisodeTitleChoice,
   type PotentialDuplicateEpisodeSettingChanges,
-  type SourcePreferenceWithEpisodeCount,
+  type SourcePreferenceWithEpisodeAvailability,
   type SubDubChoice,
 } from "../../data/models";
 import type { AutoplayCheck } from "../../playback/autoplay-check";
@@ -130,9 +130,9 @@ export class SettingsView implements AppView {
     this.loadSavedDefaultSourcePriority(),
   );
   // The source priority that this client uses, as last loaded or saved. It is null until it is loaded.
-  private appliedSourcePreferences: SourcePreferenceWithEpisodeCount[] | null = null;
+  private appliedSourcePreferences: SourcePreferenceWithEpisodeAvailability[] | null = null;
   // The source priority with the unsaved changes. It is null until it is loaded.
-  private editedSourcePreferences: SourcePreferenceWithEpisodeCount[] | null = null;
+  private editedSourcePreferences: SourcePreferenceWithEpisodeAvailability[] | null = null;
   private isSourcePriorityRequestRunning = false;
   private sourcePriorityFailureMessage: string | null = null;
 
@@ -671,9 +671,9 @@ export class SettingsView implements AppView {
 
   // TODO: Validate
   /** Returns the sources the list shows: those with episodes, and Custom Media even when it has none. */
-  private listedSourcePreferences(): SourcePreferenceWithEpisodeCount[] {
+  private listedSourcePreferences(): SourcePreferenceWithEpisodeAvailability[] {
     return (this.editedSourcePreferences ?? []).filter(
-      (sourcePreference) => sourcePreference.episodeCount > 0 || sourcePreference.sourceKey === "Custom Media",
+      (sourcePreference) => sourcePreference.hasEpisodes || sourcePreference.sourceKey === "Custom Media",
     );
   }
 
@@ -772,7 +772,7 @@ export class SettingsView implements AppView {
    * A move button that cannot move the source stays focusable, so a remote does not lose its place.
    */
   private sourcePriorityRow(
-    sourcePreference: SourcePreferenceWithEpisodeCount,
+    sourcePreference: SourcePreferenceWithEpisodeAvailability,
     listedIndex: number,
     listedSourceCount: number,
   ): HTMLDivElement {
@@ -1512,7 +1512,7 @@ function sourcePriorityLabel(sourceKey: string): string {
 
 // TODO: Validate
 /** Returns the order and enabled state of sourcePreferences as text, so two orders can be compared. */
-function sourceOrderAndEnabledJson(sourcePreferences: SourcePreferenceWithEpisodeCount[]): string {
+function sourceOrderAndEnabledJson(sourcePreferences: SourcePreferenceWithEpisodeAvailability[]): string {
   return JSON.stringify(sourcePreferences.map(({ sourceKey, enabled }) => [sourceKey, enabled]));
 }
 
