@@ -64,8 +64,23 @@ export function findPinInput(pinInputSelector: string): PinEntry | null {
   return { kind: "pinInput", pinInput };
 }
 
+// TODO: Validate
+/**
+ * Returns the single field that matches pinInputSelector together with the button that submits the PIN, or null when
+ * the page is not a PIN screen. It is used on sites that wait for a button press after the whole PIN is typed.
+ */
+export function findPinInputWithSubmitButton(
+  pinInputSelector: string,
+  pinSubmitButtonSelector: string,
+): PinEntry | null {
+  const pinInput = document.querySelector<HTMLInputElement>(pinInputSelector);
+  if (pinInput === null) return null;
+  const pinSubmitButton = document.querySelector<HTMLElement>(pinSubmitButtonSelector) ?? undefined;
+  return { kind: "pinInput", pinInput, pinSubmitButton };
+}
+
 export type PinEntry =
-  // Multiple digits in a single field.
-  | { kind: "pinInput"; pinInput: HTMLInputElement }
+  // Multiple digits in a single field. Some sites also need pinSubmitButton pressed after the last digit.
+  | { kind: "pinInput"; pinInput: HTMLInputElement; pinSubmitButton?: HTMLElement }
   // Multiple fields and one digit per field.
   | { kind: "pinDigitInputs"; pinDigitInputs: HTMLInputElement[] };

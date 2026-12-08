@@ -1,5 +1,5 @@
 import { MediaIdChangeEndsVideo } from "../playback/endrules/media-id-change-ends-video";
-import { findProfileButtonsInside } from "../profiles/streaming-profile-screen";
+import { findPinInputWithSubmitButton, findProfileButtonsInside } from "../profiles/streaming-profile-screen";
 import { findFirstVisibleElement, findVisibleElements } from "../screenautomation/visible-elements";
 import type { StreamingSite } from "./streaming-site";
 
@@ -18,6 +18,12 @@ export const primeVideoSite: StreamingSite = {
     findProfileButtonsInside(
       '[data-testid="profile-identity-form"] button[aria-label^="Switch to "]',
       '[data-automation-id="profile-item-name"]',
+    ),
+  // Amazon does not submit the PIN by itself after the fifth digit, so the Continue button is pressed.
+  pinEntry: () =>
+    findPinInputWithSubmitButton(
+      '[data-testid="profile-pin-challenge-modal"] input[data-testid="pin-challenge-input"]',
+      '[data-testid="profile-pin-challenge-modal"] button[data-testid="pin-challenge-continue"]',
     ),
 };
 

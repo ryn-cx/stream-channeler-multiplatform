@@ -235,6 +235,14 @@ function enterPin(pinEntry: PinEntry, profilePin: string, isStillWanted: () => b
       }
     }, digitIndex * DELAY_BETWEEN_PIN_KEYS);
   });
+
+  if (pinEntry.kind === "pinInput" && pinEntry.pinSubmitButton !== undefined) {
+    const pinSubmitButton = pinEntry.pinSubmitButton;
+    setTimeout(() => {
+      if (!isStillWanted()) return;
+      pinSubmitButton.click();
+    }, profilePin.length * DELAY_BETWEEN_PIN_KEYS);
+  }
 }
 
 // TODO: Validate
