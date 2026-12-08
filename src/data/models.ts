@@ -20,6 +20,8 @@ export interface GuideVideo {
   description: string | null;
   /** TMDB's and the source website's titles, or null when the episode is not linked to TMDB. */
   episodeTitleVersions: EpisodeTitleVersions | null;
+  /** Whether the episode is one of an Internet Archive uploader's uploads, which show only the episode's name. */
+  isInternetArchiveUploaderVideo: boolean;
 }
 
 /** One website's version of an episode's titles. */

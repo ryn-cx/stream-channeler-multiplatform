@@ -25,6 +25,7 @@ function googleDriveVideo(videoUrl: string): GuideVideo {
     titleId: null,
     description: null,
     episodeTitleVersions: null,
+    isInternetArchiveUploaderVideo: false,
   };
 }
 

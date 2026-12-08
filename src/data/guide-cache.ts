@@ -131,6 +131,8 @@ function cachedGuideVideo(cachedVideoJson: JsonObject): GuideVideo {
     titleId: optionalString(cachedVideoJson, "titleId"),
     description: optionalString(cachedVideoJson, "description"),
     episodeTitleVersions: cachedEpisodeTitleVersions(cachedVideoJson),
+    // A cache saved before this field was added does not have it.
+    isInternetArchiveUploaderVideo: cachedVideoJson.isInternetArchiveUploaderVideo === true,
   };
 }
 

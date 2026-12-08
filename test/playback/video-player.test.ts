@@ -23,6 +23,7 @@ function video(episodeId: string): GuideVideo {
     titleId: null,
     description: null,
     episodeTitleVersions: null,
+    isInternetArchiveUploaderVideo: false,
   };
 }
 

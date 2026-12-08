@@ -1,6 +1,6 @@
 // TODO: Validate
 
-import { formatEpisodeLabel } from "./episode-titles";
+import { formatEpisodeLabel, internetArchiveUploaderTitleAndEpisodeLabel } from "./episode-titles";
 import {
   arrayOfObjects,
   arrayOfStrings,
@@ -498,30 +498,57 @@ function guideVideo(
   const sourceJson = requiredObject(sourceIdToSourceJson, requiredString(titleJson, "source_id"));
   const sourcePluginId = optionalString(sourceJson, "plugin_id");
   const pluginJson = sourcePluginId === null ? null : optionalObject(pluginIdToPluginJson, sourcePluginId);
-  const isMovie = optionalString(titleJson, "media_type") === "Movie";
-  const ownTitleName = optionalString(titleJson, "name");
+  const pluginKey = pluginJson === null ? null : optionalString(pluginJson, "key");
+  const isInternetArchiveVideo = pluginKey === INTERNET_ARCHIVE_PLUGIN_KEY;
+  // Internet Archive titles show their season and episode whatever their media type, so they never show Movie.
+  const isMovie = optionalString(titleJson, "media_type") === "Movie" && !isInternetArchiveVideo;
+  const internetArchiveUploader = isInternetArchiveVideo
+    ? uploaderFromInternetArchiveTitleUrl(optionalString(titleJson, "url"))
+    : null;
+  // An uploader title is named after its uploader, which says nothing about the episode.
+  const ownTitleName =
+    internetArchiveUploader === null
+      ? optionalString(titleJson, "name")
+      : titleNameUnlessOnlyUploader(optionalString(titleJson, "name"), internetArchiveUploader);
   const episodeTitleVersions = episodeTitleVersionsFromJson(episodeJson, isMovie, ownTitleName);
+  if (episodeTitleVersions !== null && internetArchiveUploader !== null) {
+    episodeTitleVersions.sourceTitles.titleName = titleNameUnlessOnlyUploader(
+      episodeTitleVersions.sourceTitles.titleName,
+      internetArchiveUploader,
+    );
+  }
   // A linked episode shows TMDB's titles by default. An episode that is not linked keeps its own titles in its main
   // fields.
   const tmdbOrOwnTitleName =
     episodeTitleVersions === null ? ownTitleName : (episodeTitleVersions.tmdbTitles.titleName ?? ownTitleName);
-  const tmdbOrOwnEpisodeLabel =
-    episodeTitleVersions === null
-      ? formatEpisodeLabel(
-          isMovie,
-          optionalNumber(seasonJson, "season_number"),
-          optionalNumber(episodeJson, "episode_number"),
-          optionalString(episodeJson, "name"),
-        )
-      : formatEpisodeLabel(
-          isMovie,
-          episodeTitleVersions.tmdbTitles.seasonNumber,
-          episodeTitleVersions.tmdbTitles.episodeNumber,
-          episodeTitleVersions.tmdbTitles.episodeName,
+  const internetArchiveUploaderTitleAndLabel =
+    internetArchiveUploader === null
+      ? null
+      : internetArchiveUploaderTitleAndEpisodeLabel(
+          tmdbOrOwnTitleName,
+          episodeTitleVersions === null
+            ? optionalString(episodeJson, "name")
+            : episodeTitleVersions.tmdbTitles.episodeName,
         );
+  const tmdbOrOwnEpisodeLabel =
+    internetArchiveUploaderTitleAndLabel !== null
+      ? internetArchiveUploaderTitleAndLabel.episodeLabel
+      : episodeTitleVersions === null
+        ? formatEpisodeLabel(
+            isMovie,
+            optionalNumber(seasonJson, "season_number"),
+            optionalNumber(episodeJson, "episode_number"),
+            optionalString(episodeJson, "name"),
+          )
+        : formatEpisodeLabel(
+            isMovie,
+            episodeTitleVersions.tmdbTitles.seasonNumber,
+            episodeTitleVersions.tmdbTitles.episodeNumber,
+            episodeTitleVersions.tmdbTitles.episodeName,
+          );
   return {
     episodeId: requiredString(episodeJson, "id"),
-    title: tmdbOrOwnTitleName,
+    title: internetArchiveUploaderTitleAndLabel?.titleName ?? tmdbOrOwnTitleName,
     subtitle: tmdbOrOwnEpisodeLabel,
     url: optionalString(episodeJson, "url"),
     durationSeconds: optionalNumber(episodeJson, "duration"),
@@ -529,14 +556,41 @@ function guideVideo(
     thumbnailUrl: resolveAssetUrl(videoThumbnailUrl(episodeJson)),
     faviconUrl: resolveAssetUrl(optionalString(sourceJson, "favicon_url")),
     sourceKey: optionalString(sourceJson, "key") ?? "",
-    pluginKey: pluginJson === null ? null : optionalString(pluginJson, "key"),
+    pluginKey,
     watched: episodeJson.watch_date !== undefined && episodeJson.watch_date !== null,
     watchCompleted: episodeJson.completed === true,
     watchId: optionalString(episodeJson, "episode_watch_id"),
     titleId: requiredString(seasonJson, "title_id"),
     description: optionalString(episodeJson, "description"),
     episodeTitleVersions,
+    isInternetArchiveUploaderVideo: internetArchiveUploader !== null,
   };
+}
+
+const INTERNET_ARCHIVE_PLUGIN_KEY = "Internet Archive";
+
+// TODO: Validate
+/**
+ * Returns the uploader an Internet Archive uploader title holds the uploads of, or null when the title is not an
+ * uploader's uploads. Only an uploader title's URL is a search for uploader:"<uploader>", which the backend's
+ * InternetArchiveBase.title_url builds.
+ */
+function uploaderFromInternetArchiveTitleUrl(internetArchiveTitleUrl: string | null): string | null {
+  if (internetArchiveTitleUrl === null) return null;
+  let internetArchiveSearchQuery: string | null;
+  try {
+    internetArchiveSearchQuery = new URL(internetArchiveTitleUrl).searchParams.get("query");
+  } catch {
+    return null;
+  }
+  return internetArchiveSearchQuery?.match(/^uploader:"(?<uploader>.*)"$/)?.groups?.uploader ?? null;
+}
+
+// TODO: Validate
+/** Returns the title name, or null when the name is only the uploader. Case and surrounding spaces are ignored. */
+function titleNameUnlessOnlyUploader(titleName: string | null, uploader: string): string | null {
+  if (titleName === null) return null;
+  return titleName.trim().toLowerCase() === uploader.trim().toLowerCase() ? null : titleName;
 }
 
 // TODO: Validate

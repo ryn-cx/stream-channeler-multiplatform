@@ -60,6 +60,22 @@ export function formatEpisodeLabel(
 }
 
 // TODO: Validate
+/**
+ * Returns the title row and the line under it for one of an Internet Archive uploader's uploads, which show only the
+ * episode's name. With a title name, the episode's name is the line under it. Without one, the episode's name moves
+ * up into the title row so that row is not left empty, and the line under it is empty.
+ */
+export function internetArchiveUploaderTitleAndEpisodeLabel(
+  shownTitleName: string | null,
+  episodeName: string | null,
+): { titleName: string; episodeLabel: string } {
+  const shownEpisodeName = episodeName ?? "Untitled";
+  return shownTitleName === null
+    ? { titleName: shownEpisodeName, episodeLabel: "" }
+    : { titleName: shownTitleName, episodeLabel: shownEpisodeName };
+}
+
+// TODO: Validate
 /** Returns the website whose titles a choice shows first: TMDB's for both TMDB choices, the source's for the others. */
 function primaryWebsiteOf(episodeTitleChoice: EpisodeTitleChoice): TitleWebsite {
   return episodeTitleChoice === "TMDB" || episodeTitleChoice === "TMDB_WITH_SOURCE_DIFFERENCES" ? "TMDB" : "SOURCE";
@@ -80,6 +96,9 @@ export function guideButtonEpisodeTitles(
     return { titleName: video.title, episodeLabel: video.subtitle };
   }
   const sourceTitles = episodeTitleVersions.sourceTitles;
+  if (video.isInternetArchiveUploaderVideo) {
+    return internetArchiveUploaderTitleAndEpisodeLabel(sourceTitles.titleName, sourceTitles.episodeName);
+  }
   return {
     titleName: sourceTitles.titleName,
     episodeLabel: formatEpisodeLabel(
@@ -189,6 +208,39 @@ export function detailPanelEpisodeTitleLines(
   const otherTitles = primaryWebsite === "TMDB" ? sourceTitles : tmdbTitles;
   const durationSeconds = primaryTitles.durationSeconds ?? otherTitles.durationSeconds;
   const airDate = primaryTitles.airDate ?? otherTitles.airDate;
+  if (video.isInternetArchiveUploaderVideo) {
+    const primaryTitleAndEpisodeLabel = internetArchiveUploaderTitleAndEpisodeLabel(
+      primaryTitles.titleName,
+      primaryTitles.episodeName,
+    );
+    const otherTitleAndEpisodeLabel = internetArchiveUploaderTitleAndEpisodeLabel(
+      otherTitles.titleName,
+      otherTitles.episodeName,
+    );
+    const uploaderTitleLine = primaryLineWithDifferingOtherLine(
+      primaryTitleAndEpisodeLabel.titleName,
+      otherTitleAndEpisodeLabel.titleName,
+      [[primaryTitleAndEpisodeLabel.titleName, otherTitleAndEpisodeLabel.titleName]],
+      showsDifferences,
+    ) ?? { lineText: "", differingOtherWebsiteLineText: null };
+    // An empty episode label means the episode's name moved up into the title row.
+    const uploaderEpisodeLine =
+      primaryTitleAndEpisodeLabel.episodeLabel === ""
+        ? null
+        : primaryLineWithDifferingOtherLine(
+            primaryTitleAndEpisodeLabel.episodeLabel,
+            otherTitleAndEpisodeLabel.episodeLabel === "" ? null : otherTitleAndEpisodeLabel.episodeLabel,
+            [[sourceTitles.episodeName, tmdbTitles.episodeName]],
+            showsDifferences,
+          );
+    return {
+      otherWebsite,
+      titleLine: uploaderTitleLine,
+      seasonAndEpisodeLines: uploaderEpisodeLine === null ? [] : [uploaderEpisodeLine],
+      durationSeconds,
+      airDate,
+    };
+  }
   const titleLine = primaryLineWithDifferingOtherLine(
     primaryTitles.titleName,
     otherTitles.titleName,

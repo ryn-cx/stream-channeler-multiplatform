@@ -29,6 +29,7 @@ function video(
     titleId: null,
     description: null,
     episodeTitleVersions: null,
+    isInternetArchiveUploaderVideo: false,
   };
 }
 

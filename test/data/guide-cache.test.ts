@@ -71,6 +71,7 @@ describe("cachedGuideFromStoredValue", () => {
                   airDate: "2020-01-09",
                 },
               },
+              isInternetArchiveUploaderVideo: false,
             },
           ],
           imageUrl: "https://image/channel",
