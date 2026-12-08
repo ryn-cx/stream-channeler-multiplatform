@@ -1,4 +1,5 @@
 import { BrowserMediaEndedEndsVideo } from "../playback/endrules/browser-media-ended-ends-video";
+import { findPinInput, findProfileButtonsInside } from "../profiles/streaming-profile-screen";
 import { HiddenPlayerControlsWaker } from "../screenautomation/hidden-player-controls-waker";
 import { findFirstVisibleElement } from "../screenautomation/visible-elements";
 import type { StreamingSite } from "./streaming-site";
@@ -22,4 +23,12 @@ export const peacockSite: StreamingSite = {
     find: () => findFirstVisibleElement(document, 'button[data-testid="binge-card"]'),
     findDismissButton: () => findFirstVisibleElement(document, 'button[data-testid="binge-dismiss-button"]'),
   },
+  // Peacock's profile screen keeps the video's address in its return parameter and goes back to the video after a
+  // profile is picked, so pathAfterProfileScreen is not needed.
+  profileButtons: () =>
+    findProfileButtonsInside(
+      '[data-testid="profile-list-container"] [role="button"][data-testid^="profile-item-"]',
+      ":scope > span",
+    ),
+  pinEntry: () => findPinInput('[data-testid="pin-component"] input[data-testid="pin-input"]'),
 };
