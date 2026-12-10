@@ -7,15 +7,19 @@ on:
   release:
     types: [published]
 
+permissions: {}
+
 jobs:
   sync-version:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
-      contents: write
+      contents: write # Required to push the version commit to main.
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
+          persist-credentials: true # zizmor: ignore[artipacked] The commit step pushes with these credentials.
 
       # npm version only edits package.json and package-lock.json here. --no-git-tag-version stops it from making its
       # own commit and tag, and --allow-same-version lets a release that matches the current version through.
