@@ -91,7 +91,7 @@ npm run build
 
 ## Contributing
 
-Contributions must be made under the [Contributor License Agreement](CLA.md). The agreement assigns ownership of every contribution to Stream Channeler. Accept it by adding the sentence from the agreement's **How to accept** section to the description of your first pull request.
+Contributions must be made under the [Contributor License Agreement](CLA.md). The agreement assigns ownership of every contribution to Stream Channeler. Accept it by adding the sentence from the agreement's **How to accept** section to the description of your first pull request. The agreement exists so that the code can potentially be relicensed under a more permissive license in the future.
 
 ## License
 
