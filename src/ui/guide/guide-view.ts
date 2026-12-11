@@ -777,6 +777,20 @@ export class GuideView implements AppView, GuideGridListener {
         },
       ];
     }
+    const nextEpisodeMenuItems: MenuItem[] = guideRepository.mayFindNextVideoOfSameShow(
+      guideRow.channel.id,
+      video.episodeId,
+    )
+      ? [
+          {
+            label: "Queue Next Episode",
+            action: () =>
+              guideRepository.moveNextVideoOfSameShowUp(guideRow.channel.id, video.episodeId, () =>
+                this.showStatusMessage(`Couldn't find the next episode of ${showName}`),
+              ),
+          },
+        ]
+      : [];
     const testBumperMenuItem: MenuItem = {
       label: "Test Bumper",
       action: () => this.testUpNextBumper(guideRow.channel, video),
@@ -786,7 +800,7 @@ export class GuideView implements AppView, GuideGridListener {
       [shownEpisodeTitles.titleName ?? "Untitled episode", shownEpisodeTitles.episodeLabel]
         .filter((titlePart) => titlePart.length > 0)
         .join(" · "),
-      [...watchStatusMenuItems, ...findShowMenuItems, testBumperMenuItem],
+      [...watchStatusMenuItems, ...nextEpisodeMenuItems, ...findShowMenuItems, testBumperMenuItem],
     );
   }
 

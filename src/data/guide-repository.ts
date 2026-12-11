@@ -630,7 +630,7 @@ export class GuideRepository {
   }
 
   // TODO: Validate
-  loadMoreVideos(channelId: string): void {
+  loadMoreVideos(channelId: string, onVideosAppended: () => void = () => {}): void {
     const channel = this.channelsById.get(channelId);
     if (channel === undefined) return;
     if (!channel.hasMoreVideos || this.channelIdToRunningAction.has(channelId)) return;
@@ -668,6 +668,7 @@ export class GuideRepository {
             hasMoreVideos: nextVideosPage.hasMoreVideos,
           });
           this.scheduleGuideCacheSave();
+          onVideosAppended();
         }
         this.notifyListeners();
       } catch (loadMoreError) {
@@ -679,6 +680,53 @@ export class GuideRepository {
         this.notifyListeners();
       }
     });
+  }
+
+  // TODO: Validate
+  mayFindNextVideoOfSameShow(channelId: string, episodeId: string): boolean {
+    const channel = this.channelsById.get(channelId);
+    if (channel === undefined) return false;
+    return (
+      nextVideoOfSameShowMove(channel.videos, episodeId) !== null ||
+      loadsMorePageToFindNextVideoOfSameShow(channel, episodeId)
+    );
+  }
+
+  // TODO: Validate
+  /**
+   * Moves the show's next loaded episode up behind the chosen video. When it is not loaded and fewer than 256 episodes
+   * follow the chosen video, loads one more page of the channel's episodes and tries again. onNextVideoNotFound runs
+   * when the next episode is still not found.
+   *
+   * TODO: Warning: This docstring was AI generated.
+   */
+  moveNextVideoOfSameShowUp(channelId: string, episodeId: string, onNextVideoNotFound: () => void): void {
+    const channel = this.channelsById.get(channelId);
+    if (channel === undefined) return;
+    if (this.moveLoadedNextVideoOfSameShowUp(channel, episodeId)) return;
+    if (!loadsMorePageToFindNextVideoOfSameShow(channel, episodeId)) {
+      onNextVideoNotFound();
+      return;
+    }
+    this.loadMoreVideos(channelId, () => {
+      const channelWithMoreVideos = this.channelsById.get(channelId);
+      if (channelWithMoreVideos === undefined) return;
+      if (!this.moveLoadedNextVideoOfSameShowUp(channelWithMoreVideos, episodeId)) onNextVideoNotFound();
+    });
+  }
+
+  // TODO: Validate
+  private moveLoadedNextVideoOfSameShowUp(channel: GuideChannel, episodeId: string): boolean {
+    const nextVideoOfSameShowMoveIndexes = nextVideoOfSameShowMove(channel.videos, episodeId);
+    if (nextVideoOfSameShowMoveIndexes === null) return false;
+    const reorderedVideos = [...channel.videos];
+    const [nextVideoOfSameShow] = reorderedVideos.splice(nextVideoOfSameShowMoveIndexes.nextVideoOfSameShowIndex, 1);
+    if (nextVideoOfSameShow === undefined) return false;
+    reorderedVideos.splice(nextVideoOfSameShowMoveIndexes.insertIndex, 0, nextVideoOfSameShow);
+    this.channelsById.set(channel.id, { ...channel, videos: reorderedVideos });
+    this.scheduleGuideCacheSave();
+    this.notifyListeners();
+    return true;
   }
 
   // TODO: Validate
@@ -945,6 +993,37 @@ function uniqueById(listItems: ChannelListItem[]): ChannelListItem[] {
     seenChannelIds.add(listItem.id);
     return true;
   });
+}
+
+// TODO: Validate
+/**
+ * Returns the index of the chosen video's show's next loaded episode and the index to move it to, which is just after
+ * the run of that show's episodes already queued after the chosen video, so choosing it again keeps extending the run.
+ * Returns null when no later episode of the show is loaded or the video has no show.
+ *
+ * TODO: Warning: This docstring was AI generated.
+ */
+function nextVideoOfSameShowMove(
+  channelVideos: GuideVideo[],
+  episodeId: string,
+): { nextVideoOfSameShowIndex: number; insertIndex: number } | null {
+  const chosenVideoIndex = channelVideos.findIndex((video) => video.episodeId === episodeId);
+  const chosenVideoTitleId = channelVideos[chosenVideoIndex]?.titleId ?? null;
+  if (chosenVideoTitleId === null) return null;
+  let lastQueuedVideoIndex = chosenVideoIndex;
+  while (channelVideos[lastQueuedVideoIndex + 1]?.titleId === chosenVideoTitleId) lastQueuedVideoIndex++;
+  const nextVideoOfSameShowIndex = channelVideos.findIndex(
+    (video, videoIndex) => videoIndex > lastQueuedVideoIndex && video.titleId === chosenVideoTitleId,
+  );
+  if (nextVideoOfSameShowIndex === -1) return null;
+  return { nextVideoOfSameShowIndex, insertIndex: lastQueuedVideoIndex + 1 };
+}
+
+// TODO: Validate
+function loadsMorePageToFindNextVideoOfSameShow(channel: GuideChannel, episodeId: string): boolean {
+  const chosenVideoIndex = channel.videos.findIndex((video) => video.episodeId === episodeId);
+  const videoCountAfterChosenVideo = channel.videos.length - chosenVideoIndex - 1;
+  return chosenVideoIndex !== -1 && channel.hasMoreVideos && videoCountAfterChosenVideo < 256;
 }
 
 // TODO: Validate
