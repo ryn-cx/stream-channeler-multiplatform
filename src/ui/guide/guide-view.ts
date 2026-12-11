@@ -33,6 +33,7 @@ import { clickFocusedElement, moveFocusAmong, type RemoteAction } from "../commo
 import { scrollTextIfOverflowing } from "../common/scrolling-text";
 import { actionButton, setShown, textInput, textLabel } from "../common/ui";
 import { UpNextView } from "../upnext/up-next-view";
+import { type ChannelBrowseListener, ChannelBrowseView } from "./channel-browse-view";
 import { type GuideGridListener, GuideGridView } from "./guide-grid-view";
 import { type GuideRow, guideWindowStart, type ScheduledVideo, scheduleChannelVideos } from "./guide-row";
 import { formatSlotTime, formatVideoDuration } from "./guide-time-formatting";
@@ -43,10 +44,11 @@ const PENDING_WRITES_WAIT_BEFORE_LEAVING = 4_000;
 type MenuItem = { label: string; action: () => void };
 
 // TODO: Validate
-export class GuideView implements AppView, GuideGridListener {
+export class GuideView implements AppView, GuideGridListener, ChannelBrowseListener {
   readonly rootElement: HTMLElement;
   private readonly app: StreamChannelerApp;
   private readonly guideGridView: GuideGridView;
+  private readonly channelBrowseView: ChannelBrowseView;
   private readonly detailThumbnailImage: HTMLImageElement;
   private readonly detailChannelNameText: HTMLDivElement;
   private readonly detailTitleText: HTMLDivElement;
@@ -163,7 +165,13 @@ export class GuideView implements AppView, GuideGridListener {
     toolbarRow.append(...this.toolbarElements);
 
     this.guideGridView = new GuideGridView(this, app.imageLoader);
-    this.rootElement.append(topSection, toolbarRow, this.guideGridView.canvasElement);
+    this.channelBrowseView = new ChannelBrowseView(app.imageLoader, this);
+    this.rootElement.append(
+      topSection,
+      toolbarRow,
+      this.guideGridView.canvasElement,
+      this.channelBrowseView.rootElement,
+    );
   }
 
   // TODO: Validate
@@ -217,6 +225,7 @@ export class GuideView implements AppView, GuideGridListener {
 
   // TODO: Validate
   handleRemoteAction(remoteAction: RemoteAction): boolean {
+    if (this.channelBrowseView.shownChannel !== null) return this.channelBrowseView.handleRemoteAction(remoteAction);
     switch (remoteAction) {
       case "menu":
         if (!(this.guideGridView.hasFocus() && this.guideGridView.openFocusedVideoMenu())) this.app.openSettings();
@@ -354,6 +363,16 @@ export class GuideView implements AppView, GuideGridListener {
     this.guideGridView.footerMessage = this.footerMessageFor(shownChannelList, orderedChannels.length > 0);
     this.guideGridView.emptyMessage = this.emptyGuideMessage(guideScope, searchQuery);
     this.guideGridView.setGuideRows(guideRows, windowStart);
+
+    const browsedChannel = this.channelBrowseView.shownChannel;
+    if (browsedChannel !== null) {
+      const latestBrowsedChannel = guideRepository.findChannel(browsedChannel.id);
+      if (latestBrowsedChannel === null) {
+        this.onChannelBrowseClosed();
+      } else if (latestBrowsedChannel !== browsedChannel) {
+        this.channelBrowseView.showChannel(latestBrowsedChannel, preferences.episodeTitleChoice);
+      }
+    }
 
     if (guideRepository.isRefreshing) {
       this.refreshButton.textContent = "Refreshing…";
@@ -716,7 +735,11 @@ export class GuideView implements AppView, GuideGridListener {
 
   // TODO: Validate
   onVideoMenuRequested(guideRow: GuideRow, scheduledVideo: ScheduledVideo): void {
-    const video = scheduledVideo.video;
+    this.showVideoMenu(guideRow.channel, scheduledVideo.video);
+  }
+
+  // TODO: Validate
+  private showVideoMenu(channel: GuideChannel, video: GuideVideo): void {
     const isSignedIn = this.app.preferences.isSignedIn;
     const isVideoCompleted = video.watched && video.watchCompleted;
     const guideRepository = this.app.guideRepository;
@@ -739,7 +762,7 @@ export class GuideView implements AppView, GuideGridListener {
       watchStatusMenuItems = [
         {
           label: "Mark as Completed",
-          action: () => guideRepository.completeStartedVideo(video, guideRow.channel.id, showFailure),
+          action: () => guideRepository.completeStartedVideo(video, channel.id, showFailure),
         },
         { label: "Delete Watch", action: () => guideRepository.deleteStartedVideoWatch(video, showFailure) },
       ];
@@ -747,25 +770,20 @@ export class GuideView implements AppView, GuideGridListener {
       watchStatusMenuItems = [
         {
           label: "Mark as Started",
-          action: () =>
-            guideRepository.markVideoStartedOrCompleted(video.episodeId, false, guideRow.channel.id, showFailure),
+          action: () => guideRepository.markVideoStartedOrCompleted(video.episodeId, false, channel.id, showFailure),
         },
         {
           label: "Mark as Completed",
-          action: () =>
-            guideRepository.markVideoStartedOrCompleted(video.episodeId, true, guideRow.channel.id, showFailure),
+          action: () => guideRepository.markVideoStartedOrCompleted(video.episodeId, true, channel.id, showFailure),
         },
       ];
     }
-    const nextEpisodeMenuItems: MenuItem[] = guideRepository.mayFindNextVideoOfSameShow(
-      guideRow.channel.id,
-      video.episodeId,
-    )
+    const nextEpisodeMenuItems: MenuItem[] = guideRepository.mayFindNextVideoOfSameShow(channel.id, video.episodeId)
       ? [
           {
             label: "Queue Next Episode",
             action: () =>
-              guideRepository.moveNextVideoOfSameShowUp(guideRow.channel.id, video.episodeId, () =>
+              guideRepository.moveNextVideoOfSameShowUp(channel.id, video.episodeId, () =>
                 this.showStatusMessage(`Couldn't find the next episode of ${showName}`),
               ),
           },
@@ -773,7 +791,7 @@ export class GuideView implements AppView, GuideGridListener {
       : [];
     const testBumperMenuItem: MenuItem = {
       label: "Test Bumper",
-      action: () => this.testUpNextBumper(guideRow.channel, video),
+      action: () => this.testUpNextBumper(channel, video),
     };
     showActionMenu(
       this.app.remoteInput,
@@ -786,6 +804,7 @@ export class GuideView implements AppView, GuideGridListener {
 
   // TODO: Validate
   private showChannelsWithShow(titleId: string, showName: string): void {
+    if (this.channelBrowseView.shownChannel !== null) this.channelBrowseView.hide();
     if (this.searchInput.value.length > 0) {
       this.searchInput.value = "";
       // Setting the value from code does not fire an input event, so the search is cleared here the way typing would.
@@ -807,8 +826,15 @@ export class GuideView implements AppView, GuideGridListener {
     const channelId = guideRow.channel.id;
     // TODO: Validate
     const showFailure = (failureMessage: string) => this.showErrorPopup(failureMessage);
+    const browseChannelMenuItem: MenuItem = {
+      label: "Browse Channel",
+      action: () => this.channelBrowseView.show(guideRow.channel, this.app.preferences.episodeTitleChoice),
+    };
     if (!this.app.preferences.isSignedIn) {
-      guideRepository.resortChannels([channelId]);
+      showActionMenu(this.app.remoteInput, guideRow.channel.name ?? "Untitled channel", [
+        browseChannelMenuItem,
+        { label: "Shuffle Episodes", action: () => guideRepository.resortChannels([channelId]) },
+      ]);
       return;
     }
     const favoriteMenuItem: MenuItem = guideRow.isFavorite
@@ -818,11 +844,33 @@ export class GuideView implements AppView, GuideGridListener {
         }
       : { label: "Add to Favorites", action: () => guideRepository.setChannelFavorite(channelId, true, showFailure) };
     showActionMenu(this.app.remoteInput, guideRow.channel.name ?? "Untitled channel", [
+      browseChannelMenuItem,
       { label: "Shuffle Episodes", action: () => guideRepository.resortChannels([channelId]) },
       { label: "Refresh Episodes", action: () => guideRepository.checkChannelsForNewEpisodes([channelId]) },
       favoriteMenuItem,
       { label: "My Settings for This Channel", action: () => this.showChannelSettings(guideRow.channel) },
     ]);
+  }
+
+  // TODO: Validate
+  onBrowsedVideoChosen(channel: GuideChannel, video: GuideVideo): void {
+    this.playVideo(channel, video);
+  }
+
+  // TODO: Validate
+  onBrowsedVideoMenuRequested(channel: GuideChannel, video: GuideVideo): void {
+    this.showVideoMenu(channel, video);
+  }
+
+  // TODO: Validate
+  onBrowsedVideosNearEnd(channel: GuideChannel): void {
+    this.app.guideRepository.loadMoreVideos(channel.id);
+  }
+
+  // TODO: Validate
+  onChannelBrowseClosed(): void {
+    this.channelBrowseView.hide();
+    this.guideGridView.requestFocus();
   }
 
   // TODO: Validate

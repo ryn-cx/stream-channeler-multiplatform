@@ -96,6 +96,7 @@ body {
 }
 
 .guide-screen {
+  position: relative;
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -787,3 +788,166 @@ body {
   gap: 0.5rem;
 }
 
+/* TODO: Validate */
+.channel-browse {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  padding: 1.5rem 2rem 0;
+  background: var(--background);
+}
+
+.channel-browse[hidden] {
+  display: none;
+}
+
+.channel-browse-name {
+  overflow: hidden;
+  font-size: 1.5rem;
+  font-weight: 700;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.channel-browse-author {
+  min-height: 1.25rem;
+  margin: 0.25rem 0 1rem;
+  color: var(--text-muted);
+  font-size: 0.875rem;
+}
+
+/* One row per episode, like a TV app's episode list. */
+.channel-browse-list {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 0.125rem;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0.25rem 0.25rem 1.5rem;
+}
+
+.channel-browse-row {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.25rem 0.75rem 0.25rem 0.25rem;
+  border: 2px solid var(--surface);
+  border-radius: 0.375rem;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.channel-browse-row:focus,
+.channel-browse-row:focus-visible {
+  border-color: var(--accent);
+  outline: none;
+  background: var(--surface-raised);
+}
+
+.channel-browse-row.watched {
+  opacity: 0.45;
+}
+
+.channel-browse-position {
+  flex: 0 0 2.5rem;
+  color: var(--text-muted);
+  font-size: 1.375rem;
+  text-align: center;
+}
+
+.channel-browse-thumbnail {
+  flex: 0 0 auto;
+  overflow: hidden;
+  width: 8rem;
+  aspect-ratio: 16 / 9;
+  border-radius: 0.25rem;
+  background: var(--surface-raised);
+}
+
+.channel-browse-thumbnail img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.channel-browse-source-favicon {
+  --source-favicon-height: 1.25rem;
+  flex: 0 0 auto;
+  width: auto;
+  max-width: 2rem;
+  height: 1.25rem;
+  object-fit: contain;
+}
+
+.channel-browse-text {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.channel-browse-name-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.channel-browse-title-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.25rem;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.channel-browse-lines {
+  display: flex;
+  gap: 0.75rem;
+  overflow: hidden;
+  line-height: 1.125rem;
+}
+
+.channel-browse-details {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 0.75rem;
+  align-items: baseline;
+}
+
+.channel-browse-detail {
+  color: var(--text-muted);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.channel-browse-line {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: 0.875rem;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.channel-browse-description {
+  display: -webkit-box;
+  overflow: hidden;
+  margin-top: 0.125rem;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  line-height: 1rem;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
