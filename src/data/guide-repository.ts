@@ -21,7 +21,7 @@ import type { StreamChannelerApi } from "./stream-channeler-api";
 import { ConcurrencyLimitedQueue, SerialTaskQueue } from "./task-queues";
 
 const CHANNEL_PAGE_SIZE = 20;
-const LOAD_MORE_VIDEOS_PAGE_SIZE = 100;
+const LOAD_MORE_VIDEOS_PAGE_SIZE = 512;
 const SHOWN_FAILED_CHANNEL_NAMES = 3;
 
 export type GuideChangeListener = () => void;
