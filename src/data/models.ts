@@ -20,6 +20,15 @@ export interface GuideVideo {
   description: string | null;
   /** TMDB's and the source website's titles, or null when the episode is not linked to TMDB. */
   episodeTitleVersions: EpisodeTitleVersions | null;
+  /**
+   * The episode's own titles when it is not linked to TMDB, which the website's episode cards show for it. Null when
+   * the episode is linked, because episodeTitleVersions has them then.
+   */
+  unlinkedEpisodeTitles: EpisodeTitles | null;
+  /** Whether the episode's lines are only "Movie". Internet Archive titles show their season and episode instead. */
+  isMovie: boolean;
+  /** Whether the episode is a YouTube channel's video, whose lines are labelled Playlist and Video. */
+  isYouTubeChannelVideo: boolean;
   /** Whether the episode is one of an Internet Archive uploader's uploads, which show only the episode's name. */
   isInternetArchiveUploaderVideo: boolean;
 }

@@ -29,6 +29,9 @@ function video(
     titleId: null,
     description: null,
     episodeTitleVersions: null,
+    unlinkedEpisodeTitles: null,
+    isMovie: false,
+    isYouTubeChannelVideo: false,
     isInternetArchiveUploaderVideo: false,
   };
 }

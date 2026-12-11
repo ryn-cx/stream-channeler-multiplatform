@@ -131,6 +131,10 @@ function cachedGuideVideo(cachedVideoJson: JsonObject): GuideVideo {
     titleId: optionalString(cachedVideoJson, "titleId"),
     description: optionalString(cachedVideoJson, "description"),
     episodeTitleVersions: cachedEpisodeTitleVersions(cachedVideoJson),
+    // A cache saved before these fields were added does not have them.
+    unlinkedEpisodeTitles: cachedUnlinkedEpisodeTitles(cachedVideoJson),
+    isMovie: cachedVideoJson.isMovie === true,
+    isYouTubeChannelVideo: cachedVideoJson.isYouTubeChannelVideo === true,
     // A cache saved before this field was added does not have it.
     isInternetArchiveUploaderVideo: cachedVideoJson.isInternetArchiveUploaderVideo === true,
   };
@@ -152,6 +156,12 @@ function cachedEpisodeTitleVersions(cachedVideoJson: JsonObject): EpisodeTitleVe
     tmdbTitles: cachedEpisodeTitles(cachedTmdbTitlesJson),
     sourceTitles: cachedEpisodeTitles(cachedSourceTitlesJson),
   };
+}
+
+// TODO: Validate
+function cachedUnlinkedEpisodeTitles(cachedVideoJson: JsonObject): EpisodeTitles | null {
+  const cachedUnlinkedEpisodeTitlesJson = optionalObject(cachedVideoJson, "unlinkedEpisodeTitles");
+  return cachedUnlinkedEpisodeTitlesJson === null ? null : cachedEpisodeTitles(cachedUnlinkedEpisodeTitlesJson);
 }
 
 // TODO: Validate

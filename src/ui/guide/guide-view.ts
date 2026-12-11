@@ -1,6 +1,5 @@
 // TODO: Validate
 
-import tmdbLogoSvgDataUrl from "../../assets/tmdb-short.svg";
 import {
   type DetailPanelEpisodeTitleLines,
   type DetailPanelTitleLine,
@@ -27,12 +26,7 @@ import {
 } from "../../playback/video-player";
 import { StatusMessageOverlay } from "../../screenautomation/status-message-overlay";
 import type { StreamChannelerApp } from "../../stream-channeler-app";
-import {
-  findStreamingSite,
-  streamingSiteForHost,
-  streamingSiteName,
-  videoUrlHost,
-} from "../../streamingsites/streaming-site";
+import { findStreamingSite, streamingSiteForHost, videoUrlHost } from "../../streamingsites/streaming-site";
 import type { AppView } from "../common/app-view";
 import { showActionMenu, showDialog, showErrorPopup } from "../common/dialogs";
 import { clickFocusedElement, moveFocusAmong, type RemoteAction } from "../common/remote-input";
@@ -42,6 +36,7 @@ import { UpNextView } from "../upnext/up-next-view";
 import { type GuideGridListener, GuideGridView } from "./guide-grid-view";
 import { type GuideRow, guideWindowStart, type ScheduledVideo, scheduleChannelVideos } from "./guide-row";
 import { formatSlotTime, formatVideoDuration } from "./guide-time-formatting";
+import { writeTitleLine } from "./title-line-element";
 
 const PENDING_WRITES_WAIT_BEFORE_LEAVING = 4_000;
 
@@ -679,26 +674,11 @@ export class GuideView implements AppView, GuideGridListener {
    */
   private writeDetailTitleLine(
     detailLineElement: HTMLElement,
-    detailTitleLine: DetailPanelTitleLine,
+    detailTitleLine: DetailPanelTitleLine | null,
     detailEpisodeTitles: DetailPanelEpisodeTitleLines,
     video: GuideVideo,
   ): void {
-    detailLineElement.replaceChildren(detailTitleLine.lineText);
-    if (detailTitleLine.differingOtherWebsiteLineText === null) return;
-    const otherWebsiteIcon = document.createElement("img");
-    otherWebsiteIcon.className = "inline-website-icon";
-    if (detailEpisodeTitles.otherWebsite === "TMDB") {
-      otherWebsiteIcon.alt = "TMDB";
-      otherWebsiteIcon.src = tmdbLogoSvgDataUrl;
-    } else {
-      otherWebsiteIcon.classList.add("source-favicon");
-      otherWebsiteIcon.alt = streamingSiteName(video);
-      this.app.imageLoader.loadInto(otherWebsiteIcon, video.faviconUrl);
-    }
-    const otherWebsiteVersionSpan = document.createElement("span");
-    otherWebsiteVersionSpan.className = "other-website-version";
-    otherWebsiteVersionSpan.append("(", otherWebsiteIcon, `${detailTitleLine.differingOtherWebsiteLineText})`);
-    detailLineElement.append(" ", otherWebsiteVersionSpan);
+    writeTitleLine(detailLineElement, detailTitleLine, detailEpisodeTitles.otherWebsite, video, this.app.imageLoader);
   }
 
   // TODO: Validate

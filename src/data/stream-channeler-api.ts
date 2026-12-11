@@ -563,6 +563,21 @@ function guideVideo(
     titleId: requiredString(seasonJson, "title_id"),
     description: optionalString(episodeJson, "description"),
     episodeTitleVersions,
+    // For an episode that is not linked, the backend's source_* fields are the episode's own values.
+    unlinkedEpisodeTitles:
+      episodeTitleVersions === null
+        ? {
+            titleName: ownTitleName,
+            seasonNumber: optionalNumber(seasonJson, "season_number"),
+            seasonName: optionalString(seasonJson, "name"),
+            episodeNumber: optionalNumber(episodeJson, "episode_number"),
+            episodeName: optionalString(episodeJson, "name"),
+            durationSeconds: optionalNumber(episodeJson, "duration"),
+            airDate: optionalString(episodeJson, "air_date"),
+          }
+        : null,
+    isMovie,
+    isYouTubeChannelVideo: pluginKey === "YouTube" && optionalString(titleJson, "media_type") === "YouTube Channel",
     isInternetArchiveUploaderVideo: internetArchiveUploader !== null,
   };
 }

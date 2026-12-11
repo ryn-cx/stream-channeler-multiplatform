@@ -216,6 +216,11 @@ body {
   opacity: 0.7;
 }
 
+/* Only a line's text is bold, so a label such as "Video:" stays regular weight, like on the website's cards. */
+.title-line-bold {
+  font-weight: bold;
+}
+
 /* The icon inside the parentheses of a line's differing version from the other website, sized to the text. */
 /* Some sources' favicons are wide tiles, not squares. A favicon keeps the height its own rule sets in
    --source-favicon-height, and its width follows its aspect ratio up to 1.5 times that height (the

@@ -9,15 +9,19 @@ export type TitleWebsite = "TMDB" | "SOURCE";
  * choice shows differences, and the panel shows it in parentheses after the line.
  */
 export interface DetailPanelTitleLine {
-  lineText: string;
-  differingOtherWebsiteLineText: string | null;
+  /** The line's text, or null when only the other website has the line and it is shown in parentheses alone. */
+  lineText: string | null;
+  /** A label written before the text, such as "Video:", which stays regular weight like on the website's cards. */
+  labelText: string | null;
+  isBold: boolean;
+  differingOtherWebsiteLine: DetailPanelTitleLine | null;
 }
 
 /** The title line and the season and episode lines that the guide's detail panel shows for an episode. */
 export interface DetailPanelEpisodeTitleLines {
   /** The website whose versions are in differingOtherWebsiteLineText, so the panel can show its icon. */
   otherWebsite: TitleWebsite;
-  titleLine: DetailPanelTitleLine;
+  titleLine: DetailPanelTitleLine | null;
   seasonAndEpisodeLines: DetailPanelTitleLine[];
   durationSeconds: number | null;
   airDate: string | null;
@@ -156,23 +160,33 @@ function seasonNameForComparison(episodeTitles: EpisodeTitles): string | null {
 }
 
 // TODO: Validate
+/** Returns a line of plain or bold text without a label or a differing version. */
+function titleLine(
+  lineText: string | null,
+  isBold: boolean,
+  labelText: string | null = null,
+): DetailPanelTitleLine | null {
+  return lineText === null ? null : { lineText, labelText, isBold, differingOtherWebsiteLine: null };
+}
+
+// TODO: Validate
 /**
- * Returns the primary website's line. The other website's line is attached to it when three things are true:
- * differences are shown, the other website has the line, and any of the values it shows differ. A missing primary line
- * is replaced by the other line.
+ * Returns the primary website's line with the other website's line attached when the other line differs. Like the
+ * website's episode cards, a line only the other website has is shown alone in parentheses when it differs, and is
+ * left out otherwise.
+ *
+ * TODO: Warning: This docstring was AI generated.
  */
 function primaryLineWithDifferingOtherLine(
-  primaryLineText: string | null,
-  otherLineText: string | null,
-  sourceAndTmdbValuePairs: [ComparedValue, ComparedValue][],
-  showsDifferences: boolean,
+  primaryLine: DetailPanelTitleLine | null,
+  otherLine: DetailPanelTitleLine | null,
+  otherLineDiffers: boolean,
 ): DetailPanelTitleLine | null {
-  if (primaryLineText === null) {
-    return otherLineText === null ? null : { lineText: otherLineText, differingOtherWebsiteLineText: null };
-  }
-  const otherLineDiffers =
-    showsDifferences && otherLineText !== null && anySourceValueDiffersFromTmdb(sourceAndTmdbValuePairs);
-  return { lineText: primaryLineText, differingOtherWebsiteLineText: otherLineDiffers ? otherLineText : null };
+  if (!otherLineDiffers || otherLine === null) return primaryLine;
+  return {
+    ...(primaryLine ?? { lineText: null, labelText: null, isBold: false, differingOtherWebsiteLine: null }),
+    differingOtherWebsiteLine: otherLine,
+  };
 }
 
 // TODO: Validate
@@ -188,50 +202,51 @@ export function detailPanelEpisodeTitleLines(
   video: GuideVideo,
   episodeTitleChoice: EpisodeTitleChoice,
 ): DetailPanelEpisodeTitleLines {
-  const primaryWebsite = primaryWebsiteOf(episodeTitleChoice);
-  const otherWebsite: TitleWebsite = primaryWebsite === "TMDB" ? "SOURCE" : "TMDB";
-  const showsDifferences =
-    episodeTitleChoice === "TMDB_WITH_SOURCE_DIFFERENCES" || episodeTitleChoice === "SOURCE_WITH_TMDB_DIFFERENCES";
   const episodeTitleVersions = video.episodeTitleVersions;
-  if (episodeTitleVersions === null) {
+  const sourceTitles = episodeTitleVersions?.sourceTitles ?? video.unlinkedEpisodeTitles;
+  if (sourceTitles === null) {
+    // A cache saved before the unlinked episode titles were added has only the video's title and subtitle.
     return {
-      otherWebsite,
-      titleLine: { lineText: video.title ?? "", differingOtherWebsiteLineText: null },
+      otherWebsite: "TMDB",
+      titleLine: titleLine(video.title, false),
       seasonAndEpisodeLines:
-        video.subtitle.length > 0 ? [{ lineText: video.subtitle, differingOtherWebsiteLineText: null }] : [],
+        video.subtitle.length > 0 ? [titleLine(video.subtitle, false)].filter((line) => line !== null) : [],
       durationSeconds: video.durationSeconds,
       airDate: video.airDate,
     };
   }
-  const { isMovie, tmdbTitles, sourceTitles } = episodeTitleVersions;
-  const primaryTitles = primaryWebsite === "TMDB" ? tmdbTitles : sourceTitles;
-  const otherTitles = primaryWebsite === "TMDB" ? sourceTitles : tmdbTitles;
-  const durationSeconds = primaryTitles.durationSeconds ?? otherTitles.durationSeconds;
-  const airDate = primaryTitles.airDate ?? otherTitles.airDate;
+  const tmdbTitles = episodeTitleVersions?.tmdbTitles ?? null;
+  // An episode that is not linked to TMDB shows its own titles, which are the source's, with nothing in parentheses.
+  const primaryWebsite: TitleWebsite = tmdbTitles === null ? "SOURCE" : primaryWebsiteOf(episodeTitleChoice);
+  const otherWebsite: TitleWebsite = primaryWebsite === "TMDB" ? "SOURCE" : "TMDB";
+  const showsDifferences =
+    tmdbTitles !== null &&
+    (episodeTitleChoice === "TMDB_WITH_SOURCE_DIFFERENCES" || episodeTitleChoice === "SOURCE_WITH_TMDB_DIFFERENCES");
+  const primaryTitles = primaryWebsite === "TMDB" && tmdbTitles !== null ? tmdbTitles : sourceTitles;
+  const otherTitles = tmdbTitles === null ? null : primaryWebsite === "TMDB" ? sourceTitles : tmdbTitles;
+  const durationSeconds = primaryTitles.durationSeconds ?? otherTitles?.durationSeconds ?? null;
+  const airDate = primaryTitles.airDate ?? otherTitles?.airDate ?? null;
   if (video.isInternetArchiveUploaderVideo) {
-    const primaryTitleAndEpisodeLabel = internetArchiveUploaderTitleAndEpisodeLabel(
-      primaryTitles.titleName,
-      primaryTitles.episodeName,
-    );
-    const otherTitleAndEpisodeLabel = internetArchiveUploaderTitleAndEpisodeLabel(
-      otherTitles.titleName,
-      otherTitles.episodeName,
-    );
+    // Without a title name, the episode's name moves up into the name row, so that row is not left empty.
+    const primaryNameRowText = primaryTitles.titleName ?? primaryTitles.episodeName;
+    const otherNameRowText = otherTitles === null ? null : (otherTitles.titleName ?? otherTitles.episodeName);
     const uploaderTitleLine = primaryLineWithDifferingOtherLine(
-      primaryTitleAndEpisodeLabel.titleName,
-      otherTitleAndEpisodeLabel.titleName,
-      [[primaryTitleAndEpisodeLabel.titleName, otherTitleAndEpisodeLabel.titleName]],
-      showsDifferences,
-    ) ?? { lineText: "", differingOtherWebsiteLineText: null };
-    // An empty episode label means the episode's name moved up into the title row.
+      titleLine(primaryNameRowText ?? otherNameRowText, false),
+      titleLine(otherNameRowText, false),
+      showsDifferences &&
+        primaryNameRowText !== null &&
+        otherNameRowText !== null &&
+        anySourceValueDiffersFromTmdb([[primaryNameRowText, otherNameRowText]]),
+    );
+    // The other website's episode line is only compared when that website also shows it under a title name.
     const uploaderEpisodeLine =
-      primaryTitleAndEpisodeLabel.episodeLabel === ""
+      primaryTitles.titleName === null
         ? null
         : primaryLineWithDifferingOtherLine(
-            primaryTitleAndEpisodeLabel.episodeLabel,
-            otherTitleAndEpisodeLabel.episodeLabel === "" ? null : otherTitleAndEpisodeLabel.episodeLabel,
-            [[sourceTitles.episodeName, tmdbTitles.episodeName]],
-            showsDifferences,
+            titleLine(primaryTitles.episodeName, true),
+            otherTitles?.titleName == null ? null : titleLine(otherTitles.episodeName, true),
+            showsDifferences &&
+              anySourceValueDiffersFromTmdb([[sourceTitles.episodeName, tmdbTitles?.episodeName ?? null]]),
           );
     return {
       otherWebsite,
@@ -241,48 +256,83 @@ export function detailPanelEpisodeTitleLines(
       airDate,
     };
   }
-  const titleLine = primaryLineWithDifferingOtherLine(
-    primaryTitles.titleName,
-    otherTitles.titleName,
-    [[sourceTitles.titleName, tmdbTitles.titleName]],
-    showsDifferences,
-  ) ?? { lineText: "", differingOtherWebsiteLineText: null };
-  if (isMovie) {
+  const titleLineWithDifference = primaryLineWithDifferingOtherLine(
+    titleLine(primaryTitles.titleName ?? otherTitles?.titleName ?? null, false),
+    titleLine(otherTitles?.titleName ?? null, false),
+    // A title name missing on one side is replaced by the other side's, so it is not a difference.
+    showsDifferences &&
+      primaryTitles.titleName !== null &&
+      otherTitles?.titleName != null &&
+      anySourceValueDiffersFromTmdb([[primaryTitles.titleName, otherTitles.titleName]]),
+  );
+  if (video.isMovie) {
+    // A movie shows no season or episode, so the title name is the only thing that can differ on it.
     return {
       otherWebsite,
-      titleLine,
-      seasonAndEpisodeLines: [{ lineText: "Movie", differingOtherWebsiteLineText: null }],
+      titleLine: titleLineWithDifference,
+      seasonAndEpisodeLines: [{ lineText: "Movie", labelText: null, isBold: false, differingOtherWebsiteLine: null }],
       durationSeconds,
       airDate,
     };
   }
-  const tmdbSeasonNameForComparison = seasonNameForComparison(tmdbTitles);
-  const sourceSeasonNameForComparison = seasonNameForComparison(sourceTitles);
-  // A season name missing on one side, or one that only restates the season number, is not treated as a difference.
-  const seasonSourceAndTmdbValuePairs: [ComparedValue, ComparedValue][] = [
-    [sourceTitles.seasonNumber, tmdbTitles.seasonNumber],
+  const episodeSourceAndTmdbValuePairs: [ComparedValue, ComparedValue][] = [
+    [sourceTitles.episodeNumber, tmdbTitles?.episodeNumber ?? null],
+    [sourceTitles.episodeName, tmdbTitles?.episodeName ?? null],
   ];
-  if (tmdbSeasonNameForComparison !== null && sourceSeasonNameForComparison !== null) {
-    seasonSourceAndTmdbValuePairs.push([sourceSeasonNameForComparison, tmdbSeasonNameForComparison]);
+  let seasonSourceAndTmdbValuePairs: [ComparedValue, ComparedValue][];
+  let primarySeasonLine: DetailPanelTitleLine | null;
+  let otherSeasonLine: DetailPanelTitleLine | null;
+  let primaryEpisodeLine: DetailPanelTitleLine | null;
+  let otherEpisodeLine: DetailPanelTitleLine | null;
+  if (video.isYouTubeChannelVideo) {
+    // TMDB calls them season and episode, and YouTube calls them playlist and video.
+    // TODO: Validate
+    const youTubeLabelsOf = (website: TitleWebsite) =>
+      website === "TMDB"
+        ? { seasonLabel: "Season:", episodeLabel: "Episode:" }
+        : { seasonLabel: "Playlist:", episodeLabel: "Video:" };
+    const primaryLabels = youTubeLabelsOf(primaryWebsite);
+    const otherLabels = youTubeLabelsOf(otherWebsite);
+    seasonSourceAndTmdbValuePairs = [
+      [sourceTitles.seasonNumber, tmdbTitles?.seasonNumber ?? null],
+      [sourceTitles.seasonName, tmdbTitles?.seasonName ?? null],
+    ];
+    primarySeasonLine = titleLine(primaryTitles.seasonName, false, primaryLabels.seasonLabel);
+    otherSeasonLine = titleLine(otherTitles?.seasonName ?? null, false, otherLabels.seasonLabel);
+    primaryEpisodeLine = titleLine(primaryTitles.episodeName, true, primaryLabels.episodeLabel);
+    otherEpisodeLine = titleLine(otherTitles?.episodeName ?? null, true, otherLabels.episodeLabel);
+  } else {
+    const tmdbSeasonNameForComparison = tmdbTitles === null ? null : seasonNameForComparison(tmdbTitles);
+    const sourceSeasonNameForComparison = seasonNameForComparison(sourceTitles);
+    // A season name missing on one side, or one that only restates the season number, is not treated as a difference.
+    seasonSourceAndTmdbValuePairs = [[sourceTitles.seasonNumber, tmdbTitles?.seasonNumber ?? null]];
+    if (tmdbSeasonNameForComparison !== null && sourceSeasonNameForComparison !== null) {
+      seasonSourceAndTmdbValuePairs.push([sourceSeasonNameForComparison, tmdbSeasonNameForComparison]);
+    }
+    primarySeasonLine = titleLine(
+      formatNumberedLine("Season", primaryTitles.seasonNumber, primaryTitles.seasonName),
+      false,
+    );
+    otherSeasonLine =
+      otherTitles === null
+        ? null
+        : titleLine(formatNumberedLine("Season", otherTitles.seasonNumber, otherTitles.seasonName), false);
+    primaryEpisodeLine = titleLine(formatEpisodeLine(primaryTitles), true);
+    otherEpisodeLine = otherTitles === null ? null : titleLine(formatEpisodeLine(otherTitles), true);
   }
   const seasonLine = primaryLineWithDifferingOtherLine(
-    formatNumberedLine("Season", primaryTitles.seasonNumber, primaryTitles.seasonName),
-    formatNumberedLine("Season", otherTitles.seasonNumber, otherTitles.seasonName),
-    seasonSourceAndTmdbValuePairs,
-    showsDifferences,
+    primarySeasonLine,
+    otherSeasonLine,
+    showsDifferences && anySourceValueDiffersFromTmdb(seasonSourceAndTmdbValuePairs),
   );
   const episodeLine = primaryLineWithDifferingOtherLine(
-    formatEpisodeLine(primaryTitles),
-    formatEpisodeLine(otherTitles),
-    [
-      [sourceTitles.episodeNumber, tmdbTitles.episodeNumber],
-      [sourceTitles.episodeName, tmdbTitles.episodeName],
-    ],
-    showsDifferences,
+    primaryEpisodeLine,
+    otherEpisodeLine,
+    showsDifferences && anySourceValueDiffersFromTmdb(episodeSourceAndTmdbValuePairs),
   );
   return {
     otherWebsite,
-    titleLine,
+    titleLine: titleLineWithDifference,
     seasonAndEpisodeLines: [seasonLine, episodeLine].filter((seasonOrEpisodeLine) => seasonOrEpisodeLine !== null),
     durationSeconds,
     airDate,

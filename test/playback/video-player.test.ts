@@ -23,6 +23,9 @@ function video(episodeId: string): GuideVideo {
     titleId: null,
     description: null,
     episodeTitleVersions: null,
+    unlinkedEpisodeTitles: null,
+    isMovie: false,
+    isYouTubeChannelVideo: false,
     isInternetArchiveUploaderVideo: false,
   };
 }
