@@ -384,6 +384,7 @@ export class GuideRepository {
         let queryIndex = firstQueryIndexToTry;
         let pageIndex = firstPageIndexToTry;
         let pageAttemptCount = 0;
+        let shownChannelCount = 0;
         while (queryIndex < channelList.queries.length && pageAttemptCount < 8) {
           pageAttemptCount++;
           const pagedQuery = channelList.queries[queryIndex];
@@ -396,12 +397,13 @@ export class GuideRepository {
             pagedQuery.filterOptions,
             pagedQuery.titleId,
           );
-          if (pageListItems.length === 0) {
+          if (pageListItems.length < CHANNEL_PAGE_SIZE) {
             queryIndex++;
             pageIndex = 0;
-            continue;
+          } else {
+            pageIndex++;
           }
-          pageIndex++;
+          if (pageListItems.length === 0) continue;
           const pageNewlyListedItems = pageListItems.filter((listItem) => {
             if (listedChannelIds.has(listItem.id)) return false;
             listedChannelIds.add(listItem.id);
@@ -438,7 +440,8 @@ export class GuideRepository {
               },
             },
           );
-          if (pageAlreadyLoadedCount + pageLoadedChannels.length > 0) break;
+          shownChannelCount += pageAlreadyLoadedCount + pageLoadedChannels.length;
+          if (shownChannelCount >= CHANNEL_PAGE_SIZE) break;
         }
         if (channelList.isDiscarded) return;
         channelList.queryIndex = queryIndex;
