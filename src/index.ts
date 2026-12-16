@@ -1,7 +1,7 @@
 // TODO: Validate
 
 import { startPlayerPage } from "./screenautomation/player-page";
-import { streamingSiteForHost } from "./streamingsites/streaming-site";
+import { streamingSiteForPage } from "./streamingsites/streaming-site";
 import { startGuidePage } from "./ui/guide/guide-page";
 import { registerAlwaysShowOverlayMenuCommand } from "./userscript/debug-menu";
 import { GUIDE_PAGE_URL, isGuidePage, isStreamChannelerWebsitePage } from "./userscript/userscript-pages";
@@ -28,7 +28,7 @@ function startUserscript(): void {
     void startGuidePage();
   } else if (isTopFrame && isStreamChannelerWebsitePage(pageUrl)) {
     whenDocumentIsReady(startWebsiteHeaderOpenAppLink);
-  } else if (streamingSiteForHost(pageUrl.hostname) !== null) {
+  } else if (streamingSiteForPage(pageUrl) !== null) {
     whenDocumentIsReady(startPlayerPage);
   }
 }

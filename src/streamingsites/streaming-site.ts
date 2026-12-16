@@ -6,6 +6,7 @@ import type { PinEntry, ProfileButton } from "../profiles/streaming-profile-scre
 import type { FillWindowStyle } from "../screenautomation/window-filler";
 import { primeVideoSite } from "./amazon-prime-video";
 import { crunchyrollSite } from "./crunchyroll";
+import { customMediaFileUrl, customMediaSite } from "./custom-media";
 import { disneyPlusSite } from "./disney-plus";
 import { googleDriveSite } from "./google-drive";
 import { hboMaxSite } from "./hbo-max";
@@ -46,8 +47,6 @@ export interface PlayerButton {
 export interface StreamingSite {
   pluginKey: string;
   domains: string[];
-  /** The address of the website's own icon. The settings show it on the website's tab. */
-  faviconUrl: string;
   /** Builds the rule that finishes the video when the episode ends. */
   playbackEndDetection: () => PlaybackEndRule;
   /**
@@ -123,7 +122,16 @@ export function streamingSiteForHost(host: string): StreamingSite | null {
 }
 
 // TODO: Validate
+/** Returns the site whose videos the page at pageUrl plays, or null when the player page does not support the page. */
+export function streamingSiteForPage(pageUrl: URL): StreamingSite | null {
+  if (customMediaFileUrl(pageUrl) !== null) return customMediaSite;
+  return streamingSiteForHost(pageUrl.hostname);
+}
+
+// TODO: Validate
 export function findStreamingSite(video: GuideVideo): StreamingSite | null {
+  // Custom media is not in ALL_STREAMING_SITES, because it has no website of its own to show settings for.
+  if (video.pluginKey === customMediaSite.pluginKey) return customMediaSite;
   const pluginKeySite = ALL_STREAMING_SITES.find((streamingSite) => streamingSite.pluginKey === video.pluginKey);
   if (pluginKeySite !== undefined) return pluginKeySite;
   const videoHost = videoUrlHost(video);

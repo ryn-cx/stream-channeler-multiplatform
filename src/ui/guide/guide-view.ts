@@ -26,6 +26,7 @@ import {
 } from "../../playback/video-player";
 import { StatusMessageOverlay } from "../../screenautomation/status-message-overlay";
 import type { StreamChannelerApp } from "../../stream-channeler-app";
+import { customMediaPlayerPageUrl, customMediaSite } from "../../streamingsites/custom-media";
 import { findStreamingSite, streamingSiteForHost, videoUrlHost } from "../../streamingsites/streaming-site";
 import type { AppView } from "../common/app-view";
 import { showActionMenu, showDialog, showErrorPopup } from "../common/dialogs";
@@ -913,14 +914,20 @@ export class GuideView implements AppView, GuideGridListener, ChannelBrowseListe
     const videoStreamingSite = findStreamingSite(video);
     const activePlayback = activePlaybackFor(channel, video, videoStreamingSite?.pluginKey ?? null);
     const videoTitle = video.title ?? "the video";
-    const videoLaunchLink = video.url;
-    if (videoLaunchLink === null) {
+    if (video.url === null) {
       this.showStatusMessage("This video has no link to play.");
+      return;
+    }
+    const isCustomMediaVideo = videoStreamingSite === customMediaSite;
+    const videoLaunchLink = isCustomMediaVideo ? customMediaPlayerPageUrl(video.url) : video.url;
+    if (videoLaunchLink === null) {
+      this.showStatusMessage("This custom media file is not saved as an https link, so the browser can't play it.");
       return;
     }
     const videoHost = videoUrlHost(video);
     const canWatchVideoPage =
-      videoStreamingSite !== null && videoHost !== null && streamingSiteForHost(videoHost) !== null;
+      isCustomMediaVideo ||
+      (videoStreamingSite !== null && videoHost !== null && streamingSiteForHost(videoHost) !== null);
     this.showStatusMessage(`Opening ${videoTitle}…`);
     this.markStartedVideoWatchedIfEnabled(channel, video);
     await this.app.guideRepository.finishPendingWrites(PENDING_WRITES_WAIT_BEFORE_LEAVING);

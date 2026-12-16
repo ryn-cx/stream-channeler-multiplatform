@@ -21,6 +21,10 @@ module.exports = {
   match: [
     "https://streamchanneler.com/*",
     ...streamingSiteHosts.map((streamingSiteHost) => `https://*.${streamingSiteHost}/*`),
+    // A custom media file can be on any host. The guide opens its link with this ending, which is
+    // CUSTOM_MEDIA_PLAYER_PAGE_PATH_ENDING in src/streamingsites/custom-media.ts, so the userscript only runs on the
+    // pages that play custom media and not on the rest of those hosts.
+    "https://*/*/stream-channeler-player",
   ],
   grant: [
     "GM.getValue",

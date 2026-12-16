@@ -5,7 +5,7 @@ import { recordAutoplayPermission } from "../playback/autoplay-check";
 import { type ActivePlayback, PlaybackMonitor, playingVideoOf } from "../playback/playback-monitor";
 import { stopMonitoring } from "../playback/video-player";
 import { type ProfilePickerSetup, readProfilePickerArmedState } from "../profiles/profile-picker";
-import { hasProfileScreen, type StreamingSite, streamingSiteForHost } from "../streamingsites/streaming-site";
+import { hasProfileScreen, type StreamingSite, streamingSiteForPage } from "../streamingsites/streaming-site";
 import { readGmValue } from "../userscript/gm-values";
 import { startUnmonitoredDebugOverlay } from "./unmonitored-debug-overlay";
 
@@ -17,7 +17,7 @@ export function startPlayerPage(): void {
     startAnsweringTopFrame();
     return;
   }
-  const pageSite = streamingSiteForHost(window.location.hostname);
+  const pageSite = streamingSiteForPage(new URL(window.location.href));
   if (pageSite === null) return;
   void recordAutoplayPermission(pageSite);
   void startTopFramePlayerPage(pageSite).then((isWatchingVideo) => {

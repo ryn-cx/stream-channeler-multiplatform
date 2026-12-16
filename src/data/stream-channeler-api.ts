@@ -34,6 +34,8 @@ import {
 } from "./models";
 
 export const API_ORIGIN = "https://api.streamchanneler.com";
+const WEBSITE_ORIGIN = "https://streamchanneler.com";
+const WEBSITE_ASSETS_PATH = "/assets/";
 const REQUEST_TIMEOUT = 30_000;
 
 // TODO: Validate
@@ -174,6 +176,18 @@ export class StreamChannelerApi {
       faviconUrl: resolveAssetUrl(optionalString(sourcePreferenceJson, "favicon_url")),
       hasEpisodes: requiredBoolean(sourcePreferenceJson, "has_episodes"),
     }));
+  }
+
+  // TODO: Validate
+  /** Returns each plugin's favicon address by plugin key. The request does not need a signed-in account. */
+  async fetchPluginKeyToFaviconUrl(): Promise<Map<string, string | null>> {
+    const pluginFaviconsResponseText = await this.request("GET", apiUrl("/plugins/favicons"), "NONE");
+    return new Map(
+      arrayOfObjects(parseJsonArray(pluginFaviconsResponseText)).map((pluginFaviconJson) => [
+        requiredString(pluginFaviconJson, "key"),
+        resolveAssetUrl(optionalString(pluginFaviconJson, "favicon_url")),
+      ]),
+    );
   }
 
   // TODO: Validate
@@ -520,7 +534,10 @@ function guideVideo(
 ): GuideVideo {
   const seasonJson = requiredObject(seasonIdToSeasonJson, requiredString(episodeJson, "season_id"));
   const titleJson = requiredObject(titleIdToTitleJson, requiredString(seasonJson, "title_id"));
-  const sourceJson = requiredObject(sourceIdToSourceJson, requiredString(titleJson, "source_id"));
+  // An episode that plays the user's custom media says so with a source of its own. Every other episode's source is
+  // its title's source.
+  const sourceId = optionalString(episodeJson, "source_id") ?? requiredString(titleJson, "source_id");
+  const sourceJson = requiredObject(sourceIdToSourceJson, sourceId);
   const sourcePluginId = optionalString(sourceJson, "plugin_id");
   const pluginJson = sourcePluginId === null ? null : optionalObject(pluginIdToPluginJson, sourcePluginId);
   const pluginKey = pluginJson === null ? null : optionalString(pluginJson, "key");
@@ -691,7 +708,10 @@ function videoThumbnailUrl(episodeJson: JsonObject): string | null {
 function resolveAssetUrl(assetUrl: string | null): string | null {
   if (assetUrl === null) return null;
   try {
-    return new URL(assetUrl, `${API_ORIGIN}/`).toString();
+    // The website serves the files under /assets/, such as the custom media source's icon. The API serves every other
+    // relative path.
+    const assetOrigin = assetUrl.startsWith(WEBSITE_ASSETS_PATH) ? WEBSITE_ORIGIN : API_ORIGIN;
+    return new URL(assetUrl, `${assetOrigin}/`).toString();
   } catch {
     return assetUrl;
   }
