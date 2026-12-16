@@ -36,7 +36,6 @@ const PBS_FILL_WINDOW_STYLE = `
 export const pbsSite: StreamingSite = {
   pluginKey: "PBS",
   domains: ["pbs.org"],
-  faviconUrl: "https://www.pbs.org/favicon.ico",
   playbackEndDetection: () => new BrowserMediaEndedEndsVideo(),
   fillWindowStyle: { pageStyle: PBS_FILL_WINDOW_STYLE },
   findPlayButton: () => findFirstVisibleElement(document, ".video-js:not(.vjs-has-started) button.vjs-big-play-button"),

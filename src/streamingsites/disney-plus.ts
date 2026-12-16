@@ -11,7 +11,6 @@ import type { StreamingSite } from "./streaming-site";
 export const disneyPlusSite: StreamingSite = {
   pluginKey: "Disney+",
   domains: ["disneyplus.com"],
-  faviconUrl: "https://www.disneyplus.com/favicon.ico",
   // BrowserMediaEndedEndsVideo and MediaIdChangeEndsVideo (PROBABLY?) do not work. This implementation detects the
   // end screen that is shown when a video is functionally complete but the silent part of credits will often get cut
   // off.

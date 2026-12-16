@@ -34,7 +34,6 @@ const NHK_WORLD_FILL_WINDOW_STYLE = `
 export const nhkWorldSite: StreamingSite = {
   pluginKey: "NHK World",
   domains: ["nhk.or.jp"],
-  faviconUrl: "https://www3.nhk.or.jp/favicon.ico",
   playbackEndDetection: () => new BrowserMediaEndedEndsVideo(),
   fillWindowStyle: { pageStyle: NHK_WORLD_FILL_WINDOW_STYLE },
 };

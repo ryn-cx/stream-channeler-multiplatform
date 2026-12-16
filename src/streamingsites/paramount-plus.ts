@@ -7,7 +7,6 @@ import type { StreamingSite } from "./streaming-site";
 export const paramountPlusSite: StreamingSite = {
   pluginKey: "Paramount+",
   domains: ["paramountplus.com"],
-  faviconUrl: "https://www.paramountplus.com/favicon.ico",
   // BrowserMediaEndedEndsVideo does not work.
   playbackEndDetection: () => new MediaIdChangeEndsVideo(),
   // Only required for movies.

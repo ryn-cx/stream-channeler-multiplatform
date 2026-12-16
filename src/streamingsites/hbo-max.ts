@@ -6,7 +6,6 @@ import type { StreamingSite } from "./streaming-site";
 export const hboMaxSite: StreamingSite = {
   pluginKey: "HBO Max",
   domains: ["hbomax.com", "max.com"],
-  faviconUrl: "https://play.hbomax.com/favicon.ico",
   playbackEndDetection: () => new BrowserMediaEndedEndsVideo(),
   skipIntroButton: { find: () => findSkipButton("Skip Intro") },
   skipRecapButton: { find: () => findSkipButton("Skip Recap") },

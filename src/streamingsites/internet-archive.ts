@@ -55,7 +55,6 @@ const INTERNET_ARCHIVE_SHADOW_ROOT_FILL_STYLE = `
 export const archiveOrgSite: StreamingSite = {
   pluginKey: "Internet Archive",
   domains: ["archive.org"],
-  faviconUrl: "https://archive.org/favicon.ico",
   playbackEndDetection: () => new BrowserMediaEndedEndsVideo(),
   findPlayButton: () => findFirstVisibleElement(document, ".jwplayer.jw-state-idle .jw-display-icon-display .jw-icon"),
   fillWindowStyle: {

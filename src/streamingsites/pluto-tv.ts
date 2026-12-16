@@ -5,7 +5,6 @@ import type { StreamingSite } from "./streaming-site";
 export const plutoTvSite: StreamingSite = {
   pluginKey: "Pluto TV",
   domains: ["pluto.tv"],
-  faviconUrl: "https://pluto.tv/favicon.ico",
   // BrowserMediaEndedEndsVideo does not work.
   playbackEndDetection: () =>
     new OnScreenElementEndsVideo(() => findFirstVisibleElement(document, '.endcard[data-theme="pluto"] .watch-button')),

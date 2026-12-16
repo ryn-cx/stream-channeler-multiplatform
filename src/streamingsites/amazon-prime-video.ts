@@ -6,7 +6,6 @@ import type { StreamingSite } from "./streaming-site";
 export const primeVideoSite: StreamingSite = {
   pluginKey: "Prime Video",
   domains: ["primevideo.com", "amazon.com"],
-  faviconUrl: "https://m.media-amazon.com/images/G/01/digital/video/DVUI/favicons/apple-touch-icon-152x152.png",
   // BrowserMediaEndedEndsVideo does not work.
   playbackEndDetection: () => new MediaIdChangeEndsVideo(),
   skipIntroButton: { find: () => findFirstVisibleElement(document, 'button[aria-label="Skip Intro"]') },

@@ -41,7 +41,6 @@ const CRUNCHYROLL_FILL_WINDOW_STYLE = `
 export const crunchyrollSite: StreamingSite = {
   pluginKey: "Crunchyroll",
   domains: ["crunchyroll.com"],
-  faviconUrl: "https://www.crunchyroll.com/build/assets/img/favicons/favicon-v2-32x32.png",
   // Works with "Autoplay Next" enabled or disabled.
   playbackEndDetection: () => new BrowserMediaEndedEndsVideo(),
   skipIntroButton: { find: () => findSkipButton("Skip Intro") },

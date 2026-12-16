@@ -60,7 +60,6 @@ const TUBI_FILL_WINDOW_STYLE = `
 export const tubiSite: StreamingSite = {
   pluginKey: "Tubi",
   domains: ["tubitv.com"],
-  faviconUrl: "https://tubitv.com/favicon.ico",
   playbackEndDetection: () => new BrowserMediaEndedEndsVideo(),
   nextEpisodeButton: {
     find: () => findFirstVisibleElement(document, '[role="toolbar"] .web-play-button__button'),

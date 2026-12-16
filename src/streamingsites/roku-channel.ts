@@ -7,7 +7,6 @@ import type { StreamingSite } from "./streaming-site";
 export const rokuChannelSite: StreamingSite = {
   pluginKey: "The Roku Channel",
   domains: ["therokuchannel.roku.com", "roku.com"],
-  faviconUrl: "https://therokuchannel.roku.com/favicon.ico",
   // The Roku Channel changes /watch/<id> to the next episode the moment the episode ends. Ads are played by a separate ad
   // player, so the address is the signal that only the episode's end gives.
   playbackEndDetection: () => new EpisodeAddressChangeEndsVideo(/^\/watch\/([0-9a-f]+)/),

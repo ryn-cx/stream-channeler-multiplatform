@@ -13,7 +13,6 @@ const forcePeacockToShowSkipButtons = new HiddenPlayerControlsWaker(
 export const peacockSite: StreamingSite = {
   pluginKey: "Peacock",
   domains: ["peacocktv.com"],
-  faviconUrl: "https://www.peacocktv.com/favicon.ico",
   playbackEndDetection: () => new BrowserMediaEndedEndsVideo(),
   skipIntroButton: {
     find: () =>

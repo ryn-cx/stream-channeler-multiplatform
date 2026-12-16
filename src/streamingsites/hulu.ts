@@ -10,7 +10,6 @@ import type { StreamingSite } from "./streaming-site";
 export const huluSite: StreamingSite = {
   pluginKey: "Hulu",
   domains: ["hulu.com"],
-  faviconUrl: "https://www.hulu.com/favicon.ico",
   // BrowserMediaEndedEndsVideo does not work.
   playbackEndDetection: () => new EpisodeAddressChangeEndsVideo(/^\/watch\/([0-9a-f-]+)/),
   skipIntroButton: { find: () => findSkipButton("skip intro") },

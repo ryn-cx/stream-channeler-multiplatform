@@ -118,6 +118,11 @@ export class SettingsView implements AppView {
     (profileStreamingSite) => profileStreamingSite.pinEntry !== undefined,
   );
   private sourcePriorityTabIndex = -1;
+  // TODO: Validate
+  /** The settings tabs and rows are built before the favicons are fetched, so each site's images wait here empty. */
+  private readonly pluginKeyToSiteFaviconImages = new Map<string, HTMLImageElement[]>();
+  // TODO: Validate
+  private hasLoadedSiteFavicons = false;
   private readonly sourcePriorityStatusLabel = textLabel("", "settings-note");
   private readonly sourcePriorityEditor = document.createElement("div");
   private readonly duplicateEpisodesSection = document.createElement("div");
@@ -250,7 +255,11 @@ export class SettingsView implements AppView {
     this.sourcePriorityTabIndex = this.settingsTabButtons.length;
     this.addSettingsTab("Source priority", null, this.sourcePrioritySettingsPanel());
     for (const streamingSite of this.sortedStreamingSites) {
-      this.addSettingsTab(streamingSite.pluginKey, streamingSite.faviconUrl, this.websiteSettingsPanel(streamingSite));
+      this.addSettingsTab(
+        streamingSite.pluginKey,
+        this.siteFaviconImage(streamingSite, "settings-tab-favicon"),
+        this.websiteSettingsPanel(streamingSite),
+      );
     }
     const settingsTabList = document.createElement("div");
     settingsTabList.className = "settings-tab-list";
@@ -264,16 +273,10 @@ export class SettingsView implements AppView {
   }
 
   // TODO: Validate
-  private addSettingsTab(tabName: string, tabFaviconUrl: string | null, tabPanel: HTMLDivElement): void {
+  private addSettingsTab(tabName: string, tabFaviconImage: HTMLImageElement | null, tabPanel: HTMLDivElement): void {
     const settingsTabIndex = this.settingsTabButtons.length;
     const settingsTabButton = actionButton(tabName, () => this.showSettingsTab(settingsTabIndex), "settings-tab");
-    if (tabFaviconUrl !== null) {
-      const tabFaviconImage = document.createElement("img");
-      tabFaviconImage.className = "source-favicon settings-tab-favicon";
-      tabFaviconImage.alt = "";
-      this.app.imageLoader.loadInto(tabFaviconImage, tabFaviconUrl);
-      settingsTabButton.prepend(tabFaviconImage);
-    }
+    if (tabFaviconImage !== null) settingsTabButton.prepend(tabFaviconImage);
     this.settingsTabButtons.push(settingsTabButton);
     this.settingsTabPanels.push(tabPanel);
   }
@@ -926,14 +929,45 @@ export class SettingsView implements AppView {
     const streamingSiteFaviconRow = document.createElement("span");
     streamingSiteFaviconRow.className = "setting-button-favicons";
     for (const streamingSite of streamingSites) {
-      const streamingSiteFavicon = document.createElement("img");
-      streamingSiteFavicon.className = "source-favicon setting-button-favicon";
+      const streamingSiteFavicon = this.siteFaviconImage(streamingSite, "setting-button-favicon");
       streamingSiteFavicon.alt = streamingSite.pluginKey;
       streamingSiteFavicon.title = streamingSite.pluginKey;
-      this.app.imageLoader.loadInto(streamingSiteFavicon, streamingSite.faviconUrl);
       streamingSiteFaviconRow.append(streamingSiteFavicon);
     }
     return streamingSiteFaviconRow;
+  }
+
+  // TODO: Validate
+  /** Returns a hidden, empty favicon image for streamingSite. loadSiteFavicons fills it once the server answers. */
+  private siteFaviconImage(streamingSite: StreamingSite, faviconClassName: string): HTMLImageElement {
+    const siteFaviconImage = document.createElement("img");
+    siteFaviconImage.className = `source-favicon ${faviconClassName}`;
+    siteFaviconImage.alt = "";
+    siteFaviconImage.hidden = true;
+    const siteFaviconImages = this.pluginKeyToSiteFaviconImages.get(streamingSite.pluginKey) ?? [];
+    siteFaviconImages.push(siteFaviconImage);
+    this.pluginKeyToSiteFaviconImages.set(streamingSite.pluginKey, siteFaviconImages);
+    return siteFaviconImage;
+  }
+
+  // TODO: Validate
+  /** Fetches every plugin's favicon from the server and shows it in that site's tab and rows. */
+  private loadSiteFavicons(): void {
+    if (this.hasLoadedSiteFavicons) return;
+    this.hasLoadedSiteFavicons = true;
+    this.app.api.fetchPluginKeyToFaviconUrl().then(
+      (pluginKeyToFaviconUrl) => {
+        for (const [pluginKey, siteFaviconImages] of this.pluginKeyToSiteFaviconImages) {
+          const siteFaviconUrl = pluginKeyToFaviconUrl.get(pluginKey) ?? null;
+          for (const siteFaviconImage of siteFaviconImages)
+            this.app.imageLoader.loadInto(siteFaviconImage, siteFaviconUrl);
+        }
+      },
+      () => {
+        // The favicons stay hidden, and the next time settings open they are fetched again.
+        this.hasLoadedSiteFavicons = false;
+      },
+    );
   }
 
   // TODO: Validate
@@ -1019,6 +1053,7 @@ export class SettingsView implements AppView {
     // Settings are shared with the streaming websites' tabs and refreshed from the account, so they can change
     // while this screen is open. The Android app re-reads them whenever its settings screen comes back.
     this.app.preferences.addChangeListener(this.renderSettingsOnStoredValuesChange);
+    this.loadSiteFavicons();
     this.renderSettings();
     this.afterVideoEndsButton.focus();
   }

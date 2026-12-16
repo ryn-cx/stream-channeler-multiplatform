@@ -151,7 +151,6 @@ export const googleDriveSite: StreamingSite = {
   pluginKey: "Google Drive",
   // Google Drive's own player plays in a youtube.googleapis.com frame, which reports its video to the top frame.
   domains: ["drive.google.com", "youtube.googleapis.com"],
-  faviconUrl: "https://drive.google.com/favicon.ico",
   playbackEndDetection: () => new BrowserMediaEndedEndsVideo(),
   preparePlayerPage: replaceDrivePlayerWithDirectStream,
   findPlayButton: () => findFirstVisibleElement(document, `${DRIVE_PLAYER_OBJECT_SELECTOR} button[aria-label^="Play"]`),

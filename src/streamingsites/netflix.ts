@@ -6,7 +6,6 @@ import type { StreamingSite } from "./streaming-site";
 export const netflixSite: StreamingSite = {
   pluginKey: "Netflix",
   domains: ["netflix.com"],
-  faviconUrl: "https://www.netflix.com/favicon.ico",
   playbackEndDetection: () => new BrowserMediaEndedEndsVideo(),
   skipIntroButton: { find: () => findFirstVisibleElement(document, 'button[data-uia="player-skip-intro"]') },
   nextEpisodeButton: {

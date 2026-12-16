@@ -46,7 +46,6 @@ const YOUTUBE_FILL_WINDOW_STYLE = `
 export const youTubeSite: StreamingSite = {
   pluginKey: "YouTube",
   domains: ["youtube.com", "youtu.be"],
-  faviconUrl: "https://www.youtube.com/favicon.ico",
   playbackEndDetection: () => new BrowserMediaEndedEndsVideo(),
   fillWindowStyle: { pageStyle: YOUTUBE_FILL_WINDOW_STYLE },
 };
