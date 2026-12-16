@@ -103,7 +103,7 @@ export class StreamChannelerApi {
       "DELETE",
       apiUrl("/users/me/devices/current"),
       signedOutAccessToken,
-      this.localSourcePreferencesHeaderJson(),
+      await this.localSourcePreferencesQuery(),
       null,
       "application/json",
     );
@@ -382,24 +382,44 @@ export class StreamChannelerApi {
     const sentAccessToken = accessToken && authorizationMode !== "NONE" ? accessToken : null;
     const body = requestBody?.body ?? null;
     const contentType = requestBody?.contentType ?? "application/json";
-    const sourcePreferencesHeaderJson = this.localSourcePreferencesHeaderJson();
+    const sourcePreferencesQuery = await this.localSourcePreferencesQuery();
     try {
-      return await sendRequest(method, url, sentAccessToken, sourcePreferencesHeaderJson, body, contentType);
+      return await sendRequest(method, url, sentAccessToken, sourcePreferencesQuery, body, contentType);
     } catch (rejectedSignInError) {
       const isRetriedWithoutSignIn =
         rejectedSignInError instanceof ApiException &&
         rejectedSignInError.isSignInRejected &&
         authorizationMode === "OPTIONAL";
       if (!isRetriedWithoutSignIn) throw rejectedSignInError;
-      return sendRequest(method, url, null, sourcePreferencesHeaderJson, body, contentType);
+      return sendRequest(method, url, null, sourcePreferencesQuery, body, contentType);
     }
   }
 
   // TODO: Validate
-  private localSourcePreferencesHeaderJson(): string | null {
+  private async localSourcePreferencesQuery(): Promise<string | null> {
     const localSourcePreferences = this.readLocalSourcePreferences();
-    return localSourcePreferences === null ? null : JSON.stringify(sourcePreferencesJson(localSourcePreferences));
+    return localSourcePreferences === null
+      ? null
+      : encodeSourcePreferencesQuery(JSON.stringify(sourcePreferencesJson(localSourcePreferences)));
   }
+}
+
+// TODO: Validate
+/**
+ * Return the source preferences JSON compressed with raw deflate and encoded as base64url without padding, the format
+ * the API reads from the source_preferences query parameter. The plain JSON for every source is longer than
+ * Cloudflare's 16 KB URL limit once URL-encoded; compressed it is about 3 KB.
+ *
+ * TODO: Warning: This docstring was AI generated.
+ */
+async function encodeSourcePreferencesQuery(sourcePreferencesJsonText: string): Promise<string> {
+  const compressedStream = new Blob([sourcePreferencesJsonText])
+    .stream()
+    .pipeThrough(new CompressionStream("deflate-raw"));
+  const compressedBytes = new Uint8Array(await new Response(compressedStream).arrayBuffer());
+  let compressedBinaryString = "";
+  for (const compressedByte of compressedBytes) compressedBinaryString += String.fromCharCode(compressedByte);
+  return btoa(compressedBinaryString).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
 // TODO: Validate
@@ -415,15 +435,20 @@ async function sendRequest(
   method: string,
   url: string,
   sentAccessToken: string | null,
-  sourcePreferencesHeaderJson: string | null,
+  sourcePreferencesQuery: string | null,
   body: string | null,
   contentType: string,
 ): Promise<string> {
   const requestHeaders: Record<string, string> = { Accept: "application/json" };
   if (sentAccessToken !== null) requestHeaders.Authorization = `Bearer ${sentAccessToken}`;
-  if (sourcePreferencesHeaderJson !== null) requestHeaders["X-Source-Preferences"] = sourcePreferencesHeaderJson;
   if (body !== null) requestHeaders["Content-Type"] = contentType;
-  const response = await fetch(url, {
+  // The preferences go in the URL rather than a header because Cloudflare's cache key is the URL. A header would let
+  // the edge serve a response cached for other preferences.
+  const sentUrl =
+    sourcePreferencesQuery === null
+      ? url
+      : `${url}${url.includes("?") ? "&" : "?"}source_preferences=${sourcePreferencesQuery}`;
+  const response = await fetch(sentUrl, {
     method,
     headers: requestHeaders,
     body,
