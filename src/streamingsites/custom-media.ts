@@ -34,6 +34,37 @@ const CUSTOM_MEDIA_PLAYER_PAGE_STYLE = `
   }
 `;
 
+// The scheme, the user name and password with the host, and everything after the host of an http or https address.
+const WEB_ADDRESS_PATTERN = /^(https?:\/\/)([^/]*)(.*)$/is;
+
+// TODO: Validate
+/**
+ * Returns a custom media path, which the server stores as plain text, with its user name, password, and everything
+ * after the host URL encoded, or the path unchanged when it is not an http or https address. A "?", "#", or "%" after
+ * the host is part of a file name, so it is encoded too.
+ */
+export function encodedCustomMediaWebAddress(customMediaPath: string): string {
+  const webAddressMatch = WEB_ADDRESS_PATTERN.exec(customMediaPath);
+  if (webAddressMatch === null) return customMediaPath;
+  const [, scheme = "", authority = "", pathAfterHost = ""] = webAddressMatch;
+  const signInEnd = authority.lastIndexOf("@");
+  const host = authority.slice(signInEnd + 1);
+  let encodedSignIn = "";
+  if (signInEnd !== -1) {
+    const signIn = authority.slice(0, signInEnd);
+    const passwordStart = signIn.indexOf(":");
+    encodedSignIn =
+      passwordStart === -1
+        ? `${encodeURIComponent(signIn)}@`
+        : `${encodeURIComponent(signIn.slice(0, passwordStart))}:${encodeURIComponent(signIn.slice(passwordStart + 1))}@`;
+  }
+  const encodedPathAfterHost = pathAfterHost
+    .split("/")
+    .map((pathSegment) => encodeURIComponent(pathSegment))
+    .join("/");
+  return `${scheme}${encodedSignIn}${host}${encodedPathAfterHost}`;
+}
+
 // TODO: Validate
 /**
  * Returns the address the guide opens to play a custom media file, or null when the file's saved path is not an https
@@ -42,7 +73,7 @@ const CUSTOM_MEDIA_PLAYER_PAGE_STYLE = `
 export function customMediaPlayerPageUrl(customMediaPath: string): string | null {
   let playerPageUrl: URL;
   try {
-    playerPageUrl = new URL(customMediaPath);
+    playerPageUrl = new URL(encodedCustomMediaWebAddress(customMediaPath));
   } catch {
     return null;
   }

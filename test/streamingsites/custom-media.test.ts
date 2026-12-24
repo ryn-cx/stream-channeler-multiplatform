@@ -4,11 +4,18 @@ import { customMediaFileUrl, customMediaPlayerPageUrl, customMediaSite } from ".
 import { streamingSiteForPage } from "../../src/streamingsites/streaming-site";
 
 const FILE_PATH = "/TV%20Shows/Some%20Show!%20(2026)/Some.Show.S01E06.mkv";
+const PLAIN_FILE_PATH = "/TV Shows/Some Show! (2026)/Some.Show.S01E06.mkv";
 
 describe("custom media", () => {
-  it("opens a file's link with the player page ending and keeps the user name and password", () => {
-    expect(customMediaPlayerPageUrl(`https://viewer:p%3Ba%25s@files.example.com${FILE_PATH}`)).toBe(
+  it("opens a file's plain link encoded, with the player page ending, and keeps the user name and password", () => {
+    expect(customMediaPlayerPageUrl(`https://viewer:p;a%s@files.example.com${PLAIN_FILE_PATH}`)).toBe(
       `https://viewer:p%3Ba%25s@files.example.com${FILE_PATH}/stream-channeler-player`,
+    );
+  });
+
+  it("encodes a question mark, hash, and percent sign of a file name instead of reading them as part of the link", () => {
+    expect(customMediaPlayerPageUrl("https://files.example.com/[BD] Show #1? 100%.mkv")).toBe(
+      "https://files.example.com/%5BBD%5D%20Show%20%231%3F%20100%25.mkv/stream-channeler-player",
     );
   });
 
