@@ -934,7 +934,9 @@ export class GuideView implements AppView, GuideGridListener, ChannelBrowseListe
       return;
     }
     const isCustomMediaVideo = videoStreamingSite === customMediaSite;
-    const videoLaunchLink = isCustomMediaVideo ? customMediaPlayerPageUrl(video.url) : video.url;
+    const videoLaunchLink = isCustomMediaVideo
+      ? customMediaPlayerPageUrl(video.url, this.app.preferences.customMediaSignIns())
+      : video.url;
     if (videoLaunchLink === null) {
       this.showStatusMessage("This custom media file is not saved as an https link, so the browser can't play it.");
       return;

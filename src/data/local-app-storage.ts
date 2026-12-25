@@ -3,7 +3,7 @@ import type { AutoplayCheck } from "../playback/autoplay-check";
 import type { ActivePlayback, PendingPlaybackOutcome } from "../playback/playback-monitor";
 import { DEFAULT_STREAMING_SITE_SETTINGS, type StreamingSiteSettings } from "../streamingsites/streaming-site-settings";
 import { listenForGmValueChange, readGmValue, writeGmValue } from "../userscript/gm-values";
-import { isJsonObject, type JsonObject, optionalObject, optionalString } from "./json-fields";
+import { isJsonObject, type JsonObject, optionalString } from "./json-fields";
 import {
   type AccountRefreshSettings,
   type AfterVideoEnds,
@@ -22,6 +22,15 @@ import {
   showsPotentialDuplicateEpisodesFromJson,
   subDubChoiceFromJson,
 } from "./models";
+import {
+  bytesFromBase64,
+  type CustomMediaSignIn,
+  decryptedSecrets,
+  type Secrets,
+  type SecretVault,
+  type StoredPluginProfile,
+  type StoredSecretsKey,
+} from "./secret-vault";
 
 export const DEFAULT_MINIMUM_VIDEO_MINUTES = 0;
 export const DEFAULT_GUIDE_DETAILS_HEIGHT_PERCENT = 15;
@@ -56,6 +65,8 @@ interface StoredValues {
   activePlayback: ActivePlayback | null;
   pendingPlaybackOutcome: PendingPlaybackOutcome | null;
   accountUserJson: JsonObject | null;
+  storedSecretsKey: StoredSecretsKey | null;
+  secretVault: SecretVault | null;
   localMinimumEpisodeOrderSeed: number;
   localChannelOrderSeed: number;
   localChannelIdToEpisodeSeed: Record<string, number>;
@@ -92,6 +103,8 @@ const DEFAULT_STORED_VALUES: StoredValues = {
   activePlayback: null,
   pendingPlaybackOutcome: null,
   accountUserJson: null,
+  storedSecretsKey: null,
+  secretVault: null,
   localMinimumEpisodeOrderSeed: 0,
   localChannelOrderSeed: 0,
   localChannelIdToEpisodeSeed: {},
@@ -103,6 +116,10 @@ const DEFAULT_STORED_VALUES: StoredValues = {
 };
 
 const STORED_VALUE_KEYS = Object.keys(DEFAULT_STORED_VALUES) as StoredValueKey[];
+const SECRETS_STORED_VALUE_KEYS: StoredValueKey[] = ["storedSecretsKey", "secretVault"];
+
+/** Whether the signed-in user's encrypted secrets are open on this device. */
+export type SecretsLockState = "UNLOCKED" | "LOCKED" | "NOT_SET_UP";
 
 // Stored values that must be one of a fixed set of names. A saved name that is no longer in the set falls back to the
 // default, like the Android app's enumPreference.
@@ -127,6 +144,9 @@ export class LocalAppStorage {
   private readonly storedValues: StoredValues;
   private readonly changeListeners = new Set<(changedKeys: StoredValueKey[]) => void>();
   private readonly pendingWrites = new Set<Promise<void>>();
+  // The decrypted secrets are kept only in memory. The storage keeps the encrypted secrets and the key that opens them.
+  private openedSecrets: Secrets | null = null;
+  private latestSecretsDecryptionNumber = 0;
 
   // TODO: Validate
   private constructor(storedValues: StoredValues) {
@@ -137,6 +157,9 @@ export class LocalAppStorage {
           [storedValueKey]: storedValueOrDefault(storedValueKey, changedValue),
         });
         for (const changeListener of [...this.changeListeners]) changeListener([storedValueKey]);
+        // Another tab writes the secrets key and the encrypted secrets as two changes, so a key that does not open
+        // the older encrypted secrets between them is not forgotten here.
+        if (SECRETS_STORED_VALUE_KEYS.includes(storedValueKey)) void this.decryptSecrets(false);
       });
     }
   }
@@ -152,7 +175,9 @@ export class LocalAppStorage {
         storedValueOrDefault(storedValueKey, savedValue),
       ]),
     );
-    return new LocalAppStorage({ ...DEFAULT_STORED_VALUES, ...savedValues } as StoredValues);
+    const localAppStorage = new LocalAppStorage({ ...DEFAULT_STORED_VALUES, ...savedValues } as StoredValues);
+    await localAppStorage.decryptSecrets(true);
+    return localAppStorage;
   }
 
   // TODO: Validate
@@ -175,7 +200,46 @@ export class LocalAppStorage {
     ).then(() => undefined);
     this.pendingWrites.add(pendingWrite);
     void pendingWrite.finally(() => this.pendingWrites.delete(pendingWrite)).catch(() => undefined);
+    if (SECRETS_STORED_VALUE_KEYS.some((secretsStoredValueKey) => secretsStoredValueKey in changedValues)) {
+      void this.decryptSecrets(true);
+    }
     return pendingWrite;
+  }
+
+  // TODO: Validate
+  /**
+   * Decrypts the stored encrypted secrets with the stored secrets key into memory, and tells the change listeners.
+   * With forgetsKeyThatDoesNotOpenSecrets, a key that no longer opens the secrets is forgotten, for example after the
+   * secrets were deleted and made again from another device.
+   */
+  private async decryptSecrets(forgetsKeyThatDoesNotOpenSecrets: boolean): Promise<void> {
+    const secretsDecryptionNumber = ++this.latestSecretsDecryptionNumber;
+    const { storedSecretsKey, secretVault } = this.storedValues;
+    let openedSecrets: Secrets | null = null;
+    let doesKeyOpenSecrets = true;
+    if (storedSecretsKey !== null && secretVault !== null) {
+      try {
+        openedSecrets = await decryptedSecrets(
+          secretVault,
+          bytesFromBase64(storedSecretsKey.secretsKeyBase64),
+          storedSecretsKey.userId,
+        );
+      } catch (secretsDecryptionError) {
+        console.warn("The stored secrets key does not open the encrypted secrets", secretsDecryptionError);
+        doesKeyOpenSecrets = false;
+      }
+    }
+    // The values are compared by content because a change listener replaces them with equal copies.
+    const areStoredSecretsUnchanged =
+      this.storedValues.storedSecretsKey?.secretsKeyBase64 === storedSecretsKey?.secretsKeyBase64 &&
+      this.storedValues.secretVault?.encrypted_secrets === secretVault?.encrypted_secrets;
+    // A later decryption of the same values can be the one that tells the listeners, so the key is forgotten here.
+    if (!doesKeyOpenSecrets && forgetsKeyThatDoesNotOpenSecrets && areStoredSecretsUnchanged) {
+      void this.write({ storedSecretsKey: null });
+    }
+    if (secretsDecryptionNumber !== this.latestSecretsDecryptionNumber) return;
+    this.openedSecrets = openedSecrets;
+    for (const changeListener of [...this.changeListeners]) changeListener(["secretVault"]);
   }
 
   // TODO: Validate
@@ -447,6 +511,8 @@ export class LocalAppStorage {
       accessToken: null,
       signedInDisplayName: null,
       accountUserJson: null,
+      storedSecretsKey: null,
+      secretVault: null,
       hasChosenAnonymous: false,
       guideScope: "PUBLIC",
     });
@@ -507,17 +573,50 @@ export class LocalAppStorage {
   }
 
   // TODO: Validate
-  private accountStreamingProfileJson(streamingServiceKey: string): JsonObject | null {
-    if (!this.isSignedIn) return null;
-    const pluginKeyToProfileJson = optionalObject(this.storedValues.accountUserJson ?? {}, "plugin_key_to_profile");
-    return pluginKeyToProfileJson === null ? null : optionalObject(pluginKeyToProfileJson, streamingServiceKey);
+  /** Returns the id of the signed-in user, or null when the account was not loaded. */
+  get signedInUserId(): string | null {
+    const accountUserJson = this.storedValues.accountUserJson;
+    return accountUserJson === null ? null : optionalString(accountUserJson, "id");
   }
 
   // TODO: Validate
-  replaceAccountStreamingProfiles(pluginKeyToProfileJson: JsonObject): void {
-    this.updateAccountUserJson((accountUserJson) => {
-      accountUserJson.plugin_key_to_profile = pluginKeyToProfileJson;
-    });
+  get storedSecretsKey(): StoredSecretsKey | null {
+    return this.storedValues.storedSecretsKey;
+  }
+
+  // TODO: Validate
+  get secretsLockState(): SecretsLockState {
+    if (this.openedSecrets !== null) return "UNLOCKED";
+    return this.storedValues.secretVault === null ? "NOT_SET_UP" : "LOCKED";
+  }
+
+  // TODO: Validate
+  /** Saves the encrypted secrets that the server returned, so every tab of the userscript can decrypt them. */
+  saveSecretVault(secretVault: SecretVault | null): void {
+    void this.write({ secretVault });
+  }
+
+  // TODO: Validate
+  /** Saves the key that opens the user's encrypted secrets, together with the encrypted secrets it opens. */
+  saveSecretsKey(userId: string, secretsKeyBase64: string, secretVault: SecretVault): void {
+    void this.write({ storedSecretsKey: { userId, secretsKeyBase64 }, secretVault });
+  }
+
+  // TODO: Validate
+  /** Returns the custom media sign-ins of the signed-in user, or none while the secrets are locked. */
+  customMediaSignIns(): CustomMediaSignIn[] {
+    if (!this.isSignedIn) return [];
+    return this.openedSecrets?.custom_media_sign_ins ?? [];
+  }
+
+  // TODO: Validate
+  /**
+   * Returns the signed-in user's encrypted profile of the streaming site, or null when signed out, while the secrets
+   * are locked, or when the secrets have no profile for the site. The device profile is used when this is null.
+   */
+  private accountStreamingProfile(streamingServiceKey: string): StoredPluginProfile | null {
+    if (!this.isSignedIn) return null;
+    return this.openedSecrets?.plugin_key_to_profile[streamingServiceKey] ?? null;
   }
 
   // TODO: Validate
@@ -582,15 +681,15 @@ export class LocalAppStorage {
 
   // TODO: Validate
   streamingProfileName(streamingServiceKey: string): string {
-    const accountStreamingProfileJson = this.accountStreamingProfileJson(streamingServiceKey);
-    if (accountStreamingProfileJson !== null) return optionalString(accountStreamingProfileJson, "profile_name") ?? "";
+    const accountStreamingProfile = this.accountStreamingProfile(streamingServiceKey);
+    if (accountStreamingProfile !== null) return accountStreamingProfile.profile_name ?? "";
     return this.storedValues.settingsKeyToDeviceStreamingProfile[streamingServiceKey]?.profileName ?? "";
   }
 
   // TODO: Validate
   streamingProfilePin(streamingServiceKey: string): string {
-    const accountStreamingProfileJson = this.accountStreamingProfileJson(streamingServiceKey);
-    if (accountStreamingProfileJson !== null) return optionalString(accountStreamingProfileJson, "pin") ?? "";
+    const accountStreamingProfile = this.accountStreamingProfile(streamingServiceKey);
+    if (accountStreamingProfile !== null) return accountStreamingProfile.pin ?? "";
     return this.storedValues.settingsKeyToDeviceStreamingProfile[streamingServiceKey]?.profilePin ?? "";
   }
 

@@ -21,6 +21,7 @@ import {
   type ChannelRefreshSettings,
   channelRefreshSettingsJson,
   type DeviceSignInCode,
+  type DeviceSignInToken,
   type EpisodeTitleVersions,
   GUIDE_SCOPE_QUERY_VALUES,
   type GuideScope,
@@ -32,6 +33,7 @@ import {
   type SourcePreference,
   type SourcePreferenceWithEpisodeAvailability,
 } from "./models";
+import type { SecretVault, SecretVaultCreate } from "./secret-vault";
 
 export const API_ORIGIN = "https://api.streamchanneler.com";
 const WEBSITE_ORIGIN = "https://streamchanneler.com";
@@ -80,8 +82,11 @@ export class StreamChannelerApi {
   }
 
   // TODO: Validate
-  async requestDeviceSignInCode(): Promise<DeviceSignInCode> {
-    const deviceCodeJson = await this.requestJson("POST", apiUrl("/login/device-code"), "NONE");
+  /** Requests a device sign-in code with the device's public key, which the approving browser encrypts the secrets key to. */
+  async requestDeviceSignInCode(devicePublicKeyBase64: string): Promise<DeviceSignInCode> {
+    const deviceCodeJson = await this.requestJson("POST", apiUrl("/login/device-code"), "NONE", {
+      body: JSON.stringify({ public_key: devicePublicKeyBase64 }),
+    });
     return {
       deviceCode: requiredString(deviceCodeJson, "device_code"),
       userCode: requiredString(deviceCodeJson, "user_code"),
@@ -92,11 +97,18 @@ export class StreamChannelerApi {
   }
 
   // TODO: Validate
-  async exchangeDeviceSignInCode(deviceCode: string): Promise<string | null> {
+  /** Returns the device's access token, or null until a signed-in user enters the device's user code. */
+  async exchangeDeviceSignInCode(deviceCode: string): Promise<DeviceSignInToken | null> {
     const deviceTokenJson = await this.requestJson("POST", apiUrl("/login/device-token"), "NONE", {
       body: JSON.stringify({ device_code: deviceCode }),
     });
-    return optionalString(deviceTokenJson, "access_token");
+    const accessToken = optionalString(deviceTokenJson, "access_token");
+    if (accessToken === null) return null;
+    return {
+      accessToken,
+      approverPublicKey: optionalString(deviceTokenJson, "approver_public_key"),
+      transferWrappedSecretsKey: optionalString(deviceTokenJson, "transfer_wrapped_secrets_key"),
+    };
   }
 
   // TODO: Validate
@@ -130,20 +142,31 @@ export class StreamChannelerApi {
   }
 
   // TODO: Validate
-  async updatePluginProfile(
-    pluginKey: string,
-    profileName: string | null,
-    profilePin: string | null,
-  ): Promise<JsonObject> {
-    const updatedPreferencesJson = await this.requestJson("PUT", apiUrl("/users/me/preferences"), "REQUIRED", {
-      body: JSON.stringify({
-        plugin_key_to_profile: {
-          // The profile number is left out, so the server keeps the number the Android app picks profiles by.
-          [pluginKey]: { profile_name: profileName, pin: profilePin },
-        },
+  /** Returns the user's encrypted secrets, or null when the user has none yet. */
+  async fetchSecretVault(): Promise<SecretVault | null> {
+    const secretVaultJson: unknown = JSON.parse(
+      await this.request("GET", apiUrl("/users/me/secret-vault"), "REQUIRED"),
+    );
+    return secretVaultJson === null ? null : secretVaultFromJson(secretVaultJson);
+  }
+
+  // TODO: Validate
+  async createSecretVault(secretVaultCreate: SecretVaultCreate): Promise<SecretVault> {
+    return secretVaultFromJson(
+      await this.requestJson("POST", apiUrl("/users/me/secret-vault"), "REQUIRED", {
+        body: JSON.stringify(secretVaultCreate),
       }),
-    });
-    return optionalObject(requiredObject(updatedPreferencesJson, "user"), "plugin_key_to_profile") ?? {};
+    );
+  }
+
+  // TODO: Validate
+  /** Replaces the encrypted secrets. The server refuses with 409 when revision is no longer the stored one. */
+  async updateSecretVault(encryptedSecretsBase64: string, revision: number): Promise<SecretVault> {
+    return secretVaultFromJson(
+      await this.requestJson("PUT", apiUrl("/users/me/secret-vault"), "REQUIRED", {
+        body: JSON.stringify({ encrypted_secrets: encryptedSecretsBase64, revision }),
+      }),
+    );
   }
 
   // TODO: Validate
@@ -497,6 +520,18 @@ function errorDetail(responseText: string): string | null {
   if (typeof detail === "string") return detail;
   if (Array.isArray(detail) && isJsonObject(detail[0])) return optionalString(detail[0], "msg");
   return null;
+}
+
+// TODO: Validate
+function secretVaultFromJson(secretVaultJson: unknown): SecretVault {
+  if (!isJsonObject(secretVaultJson)) throw new SyntaxError("The server didn't answer with the encrypted secrets");
+  return {
+    key_derivation_iterations: requiredNumber(secretVaultJson, "key_derivation_iterations"),
+    key_derivation_salt: requiredString(secretVaultJson, "key_derivation_salt"),
+    password_wrapped_secrets_key: requiredString(secretVaultJson, "password_wrapped_secrets_key"),
+    encrypted_secrets: requiredString(secretVaultJson, "encrypted_secrets"),
+    revision: requiredNumber(secretVaultJson, "revision"),
+  };
 }
 
 // TODO: Validate

@@ -20,6 +20,7 @@ import {
 import { isBackKey } from "../screenautomation/remote-buttons";
 import { StatusMessageOverlay } from "../screenautomation/status-message-overlay";
 import { WindowFiller } from "../screenautomation/window-filler";
+import { pageAddressWithoutSignIn } from "../streamingsites/custom-media";
 import type { PlayerButtonField, StreamingSite } from "../streamingsites/streaming-site";
 import {
   activePlayNextEpisodeMoments,
@@ -416,7 +417,7 @@ export class PlaybackMonitor {
       { label: "Episode", value: playingVideo?.subtitle || "None" },
       { label: "Episode ID", value: this.monitoredPlayback.playingEpisodeId },
       { label: "Video link", value: playingVideo?.url ?? "None" },
-      { label: "Page address", value: window.location.href },
+      { label: "Page address", value: pageAddressWithoutSignIn(new URL(window.location.href)) },
       { label: "Launched", value: `${formatPlayerTime(now - this.monitoredPlayback.launchedAt)} ago` },
       { label: "Video status", value: bestObservation?.playbackStatus ?? "No video found" },
       { label: "Video position", value: videoPosition },

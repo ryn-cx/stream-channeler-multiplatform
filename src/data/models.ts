@@ -112,6 +112,13 @@ export interface DeviceSignInCode {
   pollIntervalSeconds: number;
 }
 
+/** A device sign-in's access token, and the secrets key encrypted to the device when the approving browser had it. */
+export interface DeviceSignInToken {
+  accessToken: string;
+  approverPublicKey: string | null;
+  transferWrappedSecretsKey: string | null;
+}
+
 export interface ChannelRefreshSettings {
   refreshesEpisodesAutomatically: boolean | null;
   shufflesEpisodesAutomatically: boolean | null;

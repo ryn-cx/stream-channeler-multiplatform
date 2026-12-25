@@ -1,5 +1,6 @@
 // TODO: Validate
 
+import { errorMessage } from "../../data/load-errors";
 import {
   DEFAULT_GUIDE_DETAILS_HEIGHT_PERCENT,
   DEFAULT_MINIMUM_VIDEO_MINUTES,
@@ -13,6 +14,7 @@ import {
   type SourcePreferenceWithEpisodeAvailability,
   type SubDubChoice,
 } from "../../data/models";
+import type { CustomMediaSignIn, StreamingProfileChange } from "../../data/secret-vault";
 import type { AutoplayCheck } from "../../playback/autoplay-check";
 import { stopAnnouncement } from "../../playback/up-next-announcer";
 import type { StreamChannelerApp } from "../../stream-channeler-app";
@@ -28,18 +30,43 @@ import {
 } from "../../streamingsites/streaming-site-settings";
 import type { AppView } from "../common/app-view";
 import { showDialog } from "../common/dialogs";
-import { clickFocusedElement, moveFocusAmong, type RemoteAction } from "../common/remote-input";
+import { clickFocusedElement, moveFocusAmong, type RemoteAction, type RemoteInput } from "../common/remote-input";
 import { actionButton, applyZoom, textInput, textLabel } from "../common/ui";
 
 // The first two sentences are shown in red, so they are kept apart from the rest of the warning.
-const STREAMING_PROFILE_WARNING_RED_SENTENCES =
-  "Profile names and PINs are not encrypted. They are stored and sent as plain text, and any device signed in " +
-  "to your account can read them.";
-const STREAMING_PROFILE_WARNING_REST =
-  " Streaming service PINs are not treated as real account security because " +
-  "almost every service lets you remove a forgotten PIN from your account. If a PIN here is the same as one " +
-  "you use for anything that matters, like a credit card, don't save it here, and consider using different " +
-  "PINs for your credit card and your streaming services.";
+const STREAMING_PROFILE_ENCRYPTION_NOTE =
+  "When you are signed in, profile names and PINs are encrypted on your device with a key made from your account " +
+  "password. Read how they are protected and decide what you are willing to save here.";
+const STREAMING_PROFILE_ENCRYPTION_EXPLANATION_TITLE = "How these are protected";
+// This says the same as the website's "How these are protected" box, except for where the userscript stores the
+// key. The website's text is in frontend/src/components/Common/SecretsEncryptionExplanation.tsx.
+const STREAMING_PROFILE_ENCRYPTION_EXPLANATION =
+  "• The userscript encrypts them with AES-256-GCM before it sends them. The Stream Channeler server only stores " +
+  "the encrypted text.\n" +
+  "• The encryption key is a random 256-bit key that is made on your device. The server stores that key only " +
+  "after your device encrypts it with a second key, which your device makes from your account password with " +
+  "PBKDF2-HMAC-SHA256 and 600,000 rounds.\n" +
+  "• The server stores your account password only as a hash. Someone who gets a copy of the database, or an " +
+  "admin who reads it, has to guess your password to read them. A long password that you use nowhere else is " +
+  "what protects them. A short or reused password can be guessed.\n" +
+  "• Your account password is sent to the server when you sign in with it, so that the server can check it. A " +
+  "server that was broken into or changed could keep the password at that moment and use it to read them.\n" +
+  "• The userscript stores the key in its own storage until you sign out. Websites cannot read that storage, but " +
+  "anything that can read this browser profile or change the userscript can read them.\n" +
+  "• Every device that is signed in to your account can download the encrypted copy. A device can only read it " +
+  "after you enter your account password on it, or enter it when you approve the device's sign-in.\n" +
+  "• Changing your password on the website keeps them. Resetting a forgotten password deletes them, because " +
+  "nothing can open them without the old password, and you enter them again.";
+// The server cannot check encrypted PINs, so the settings refuse a PIN that is not up to 16 digits, as the server did.
+const PROFILE_PIN_PATTERN = /^\d{0,16}$/;
+const LOCKED_STREAMING_PROFILE_LABEL = "Locked, select to unlock";
+// The website checks a sign-in the same way in frontend/src/components/CustomMedia/CustomMediaSignIns.tsx. Only https
+// web addresses are allowed, so the password is never sent unencrypted.
+const HTTPS_WEB_ADDRESS_PREFIX_PATTERN = /^https:\/\/[^/@\s]+/i;
+const CUSTOM_MEDIA_SIGN_INS_NOTE =
+  "The apps sign in with these when they play a custom media file whose web address starts with the web address of " +
+  "a sign-in. When more than one matches, the longest web address is used. They are saved in your account's " +
+  "encrypted secrets, together with your streaming profiles.";
 // The Android app's Permissions section has no browser equivalent. The closest browser setup is letting the
 // streaming websites autoplay with sound and keeping the browser full screen, so this note explains those instead.
 const BROWSER_AUTOPLAY_NOTE =
@@ -93,6 +120,7 @@ export class SettingsView implements AppView {
   private readonly guideDetailsHeightInput: HTMLInputElement;
   private readonly zoomInput: HTMLInputElement;
   private readonly accountButton: HTMLButtonElement;
+  private readonly unlockSecretsButton: HTMLButtonElement;
   private readonly showDebugInformationButton: HTMLButtonElement;
   private readonly playerPageOverlayButton: HTMLButtonElement;
   private readonly settingsTabButtons: HTMLButtonElement[] = [];
@@ -189,6 +217,7 @@ export class SettingsView implements AppView {
       this.renderSettings();
     });
     this.accountButton = settingButton(() => this.app.signOutAndShowLogin());
+    this.unlockSecretsButton = settingButton(() => this.showUnlockSecretsDialog());
     this.showDebugInformationButton = settingButton(() => this.showDebugInformation());
     this.showDebugInformationButton.textContent = "Show debug information";
     this.playerPageOverlayButton = settingButton(() => this.togglePlayerPageOverlay());
@@ -244,6 +273,7 @@ export class SettingsView implements AppView {
       textLabel(upNextSpeechNote(), "settings-note"),
       sectionHeading("Account"),
       this.accountButton,
+      this.unlockSecretsButton,
       sectionHeading("Debugging"),
       this.showDebugInformationButton,
       this.playerPageOverlayButton,
@@ -254,6 +284,7 @@ export class SettingsView implements AppView {
     this.addSettingsTab("Autoplay", null, this.autoplaySettingsPanel());
     this.sourcePriorityTabIndex = this.settingsTabButtons.length;
     this.addSettingsTab("Source priority", null, this.sourcePrioritySettingsPanel());
+    this.addSettingsTab("Custom media", null, this.customMediaSettingsPanel());
     for (const streamingSite of this.sortedStreamingSites) {
       this.addSettingsTab(
         streamingSite.pluginKey,
@@ -437,9 +468,16 @@ export class SettingsView implements AppView {
       });
     }
     if (this.streamingSitesWithProfileScreens.length > 0) {
-      allWebsitesPanel.append(sectionHeading("Streaming profile"), streamingProfileWarning());
+      allWebsitesPanel.append(
+        sectionHeading("Streaming profile"),
+        streamingProfileWarning(),
+        streamingProfileEncryptionExplanationButton(this.app.remoteInput),
+      );
       this.addAllWebsitesSettingRow(allWebsitesPanel, {
-        onChosen: () => this.editAllWebsitesStreamingProfileName(),
+        onChosen: () =>
+          this.areStreamingProfilesLocked()
+            ? this.showUnlockSecretsDialog()
+            : this.editAllWebsitesStreamingProfileName(),
         hasUnsavedChange: () => this.allWebsitesUnsavedStreamingProfileName !== null,
         onSaved: () => {
           const unsavedProfileName = this.allWebsitesUnsavedStreamingProfileName;
@@ -457,14 +495,19 @@ export class SettingsView implements AppView {
           writeValueSettingRow(
             allWebsitesSettingButton,
             "Profile name on every website",
-            this.allWebsitesStreamingProfileNameLabel(),
+            this.areStreamingProfilesLocked()
+              ? LOCKED_STREAMING_PROFILE_LABEL
+              : this.allWebsitesStreamingProfileNameLabel(),
           ),
       });
     }
     if (this.streamingSitesWithProfilePins.length > 0) {
       this.addAllWebsitesSettingRow(allWebsitesPanel, {
         streamingSites: this.streamingSitesWithProfilePins,
-        onChosen: () => this.editAllWebsitesStreamingProfilePin(),
+        onChosen: () =>
+          this.areStreamingProfilesLocked()
+            ? this.showUnlockSecretsDialog()
+            : this.editAllWebsitesStreamingProfilePin(),
         hasUnsavedChange: () => this.allWebsitesUnsavedStreamingProfilePin !== null,
         onSaved: () => {
           const unsavedProfilePin = this.allWebsitesUnsavedStreamingProfilePin;
@@ -482,11 +525,125 @@ export class SettingsView implements AppView {
           writeValueSettingRow(
             allWebsitesSettingButton,
             "Profile PIN on every website",
-            this.allWebsitesStreamingProfilePinLabel(),
+            this.areStreamingProfilesLocked()
+              ? LOCKED_STREAMING_PROFILE_LABEL
+              : this.allWebsitesStreamingProfilePinLabel(),
           ),
       });
     }
     return allWebsitesPanel;
+  }
+
+  // TODO: Validate
+  /** Returns the panel where the user adds, changes, and deletes the custom media sign-ins. */
+  private customMediaSettingsPanel(): HTMLDivElement {
+    const customMediaPanel = settingsTabPanel();
+    customMediaPanel.append(
+      sectionHeading("Sign-ins"),
+      textLabel(CUSTOM_MEDIA_SIGN_INS_NOTE, "settings-note"),
+      streamingProfileEncryptionExplanationButton(this.app.remoteInput),
+    );
+    this.addWebsiteSettingRow(
+      customMediaPanel,
+      () => {
+        if (!this.app.preferences.isSignedIn) return;
+        if (this.areStreamingProfilesLocked()) this.showUnlockSecretsDialog();
+        else this.showCustomMediaSignIns();
+      },
+      (customMediaSignInsButton) =>
+        writeValueSettingRow(customMediaSignInsButton, "Custom media sign-ins", this.customMediaSignInsLabel()),
+    );
+    return customMediaPanel;
+  }
+
+  // TODO: Validate
+  private customMediaSignInsLabel(): string {
+    if (!this.app.preferences.isSignedIn) return "Sign in to save them";
+    if (this.areStreamingProfilesLocked()) return LOCKED_STREAMING_PROFILE_LABEL;
+    const savedSignInCount = this.app.preferences.customMediaSignIns().length;
+    return `${savedSignInCount} saved`;
+  }
+
+  // TODO: Validate
+  /** Shows the saved custom media sign-ins, with a choice to add one. */
+  private showCustomMediaSignIns(): void {
+    const savedCustomMediaSignIns = this.app.preferences.customMediaSignIns();
+    showDialog(this.app.remoteInput, {
+      title: "Custom media sign-ins",
+      menuItems: [
+        { label: "Add a sign-in", onChosen: () => this.showCustomMediaSignInEditor(null) },
+        ...savedCustomMediaSignIns.map((savedSignIn) => ({
+          label: `${savedSignIn.web_address_prefix}  (${savedSignIn.username})`,
+          onChosen: () => this.showCustomMediaSignInEditor(savedSignIn),
+        })),
+      ],
+      buttons: [{ label: "Close" }],
+    });
+  }
+
+  // TODO: Validate
+  /** Shows the fields of one custom media sign-in. savedSignInToEdit is null when the user is adding a sign-in. */
+  private showCustomMediaSignInEditor(savedSignInToEdit: CustomMediaSignIn | null): void {
+    const webAddressPrefixInput = textInput("Web address, such as https://files.example.com/", "url");
+    webAddressPrefixInput.value = savedSignInToEdit?.web_address_prefix ?? "";
+    const usernameInput = textInput("User name");
+    usernameInput.value = savedSignInToEdit?.username ?? "";
+    const passwordInput = textInput("Password", "password");
+    passwordInput.value = savedSignInToEdit?.password ?? "";
+    const otherSavedSignIns = this.app.preferences
+      .customMediaSignIns()
+      .filter((savedSignIn) => savedSignIn !== savedSignInToEdit);
+    showDialog(this.app.remoteInput, {
+      title: savedSignInToEdit === null ? "Add a custom media sign-in" : "Custom media sign-in",
+      message: CUSTOM_MEDIA_SIGN_INS_NOTE,
+      contentElements: [webAddressPrefixInput, usernameInput, passwordInput],
+      buttons: [
+        {
+          label: "Save",
+          onChosen: () => {
+            const enteredSignIn: CustomMediaSignIn = {
+              web_address_prefix: webAddressPrefixInput.value.trim(),
+              username: usernameInput.value,
+              password: passwordInput.value,
+            };
+            const enteredSignInProblem = customMediaSignInProblem(enteredSignIn, otherSavedSignIns);
+            if (enteredSignInProblem !== null) {
+              showDialog(this.app.remoteInput, {
+                title: "This sign-in can't be saved",
+                message: enteredSignInProblem,
+                buttons: [{ label: "OK" }],
+              });
+              return;
+            }
+            this.saveCustomMediaSignIns([...otherSavedSignIns, enteredSignIn]);
+          },
+        },
+        ...(savedSignInToEdit === null
+          ? []
+          : [{ label: "Delete", onChosen: () => this.saveCustomMediaSignIns(otherSavedSignIns) }]),
+        { label: "Cancel" },
+      ],
+    });
+    webAddressPrefixInput.focus();
+  }
+
+  // TODO: Validate
+  private saveCustomMediaSignIns(customMediaSignInsToSave: CustomMediaSignIn[]): void {
+    this.app.accountSettings.replaceCustomMediaSignIns(
+      customMediaSignInsToSave,
+      () => {
+        if (this.rootElement.isConnected) this.renderSettings();
+      },
+      (failureMessage) => {
+        if (!this.rootElement.isConnected) return;
+        this.renderSettings();
+        showDialog(this.app.remoteInput, {
+          title: "Couldn't save the sign-ins",
+          message: failureMessage,
+          buttons: [{ label: "OK" }],
+        });
+      },
+    );
   }
 
   // TODO: Validate
@@ -538,26 +695,40 @@ export class SettingsView implements AppView {
       );
     }
     if (hasProfileScreen(streamingSite)) {
-      websitePanel.append(sectionHeading("Streaming profile"), streamingProfileWarning());
+      websitePanel.append(
+        sectionHeading("Streaming profile"),
+        streamingProfileWarning(),
+        streamingProfileEncryptionExplanationButton(this.app.remoteInput),
+      );
       this.addWebsiteSettingRow(
         websitePanel,
-        () => this.editStreamingProfileName(streamingSite),
+        () =>
+          this.areStreamingProfilesLocked()
+            ? this.showUnlockSecretsDialog()
+            : this.editStreamingProfileName(streamingSite),
         (profileNameButton) =>
           writeValueSettingRow(
             profileNameButton,
             `${streamingSite.pluginKey} profile name`,
-            this.app.preferences.streamingProfileName(streamingSite.pluginKey) || "None, you pick it",
+            this.areStreamingProfilesLocked()
+              ? LOCKED_STREAMING_PROFILE_LABEL
+              : this.app.preferences.streamingProfileName(streamingSite.pluginKey) || "None, you pick it",
           ),
       );
       if (streamingSite.pinEntry !== undefined) {
         this.addWebsiteSettingRow(
           websitePanel,
-          () => this.editStreamingProfilePin(streamingSite),
+          () =>
+            this.areStreamingProfilesLocked()
+              ? this.showUnlockSecretsDialog()
+              : this.editStreamingProfilePin(streamingSite),
           (profilePinButton) =>
             writeValueSettingRow(
               profilePinButton,
               `${streamingSite.pluginKey} profile PIN`,
-              hiddenProfilePinLabel(this.app.preferences.streamingProfilePin(streamingSite.pluginKey)),
+              this.areStreamingProfilesLocked()
+                ? LOCKED_STREAMING_PROFILE_LABEL
+                : hiddenProfilePinLabel(this.app.preferences.streamingProfilePin(streamingSite.pluginKey)),
             ),
         );
       }
@@ -1053,6 +1224,7 @@ export class SettingsView implements AppView {
     // Settings are shared with the streaming websites' tabs and refreshed from the account, so they can change
     // while this screen is open. The Android app re-reads them whenever its settings screen comes back.
     this.app.preferences.addChangeListener(this.renderSettingsOnStoredValuesChange);
+    if (this.app.preferences.isSignedIn) void this.app.accountSettings.refreshSecretVault();
     this.loadSiteFavicons();
     this.renderSettings();
     this.afterVideoEndsButton.focus();
@@ -1172,6 +1344,11 @@ export class SettingsView implements AppView {
     this.accountButton.textContent = preferences.isSignedIn
       ? `Signed in as ${preferences.signedInDisplayName ?? "your account"}. Select to sign out.`
       : "Not signed in. Select to sign in.";
+    this.unlockSecretsButton.hidden = !this.areStreamingProfilesLocked();
+    this.unlockSecretsButton.textContent =
+      preferences.secretsLockState === "NOT_SET_UP"
+        ? "Encrypted streaming profiles are not set up. Select to set them up with your password."
+        : "Encrypted streaming profiles are locked. Select to unlock them with your password.";
     this.renderSourcePriority();
   }
 
@@ -1299,7 +1476,7 @@ export class SettingsView implements AppView {
   private editStreamingProfilePin(pinStreamingSite: StreamingSite): void {
     const siteDisplayName = pinStreamingSite.pluginKey;
     const profilePinInput = this.profilePinInput(pinStreamingSite);
-    showDialog(this.app.remoteInput, {
+    const profilePinDialog = showDialog(this.app.remoteInput, {
       title: `${siteDisplayName} profile PIN`,
       message:
         `When ${siteDisplayName} asks for the picked profile's PIN, this PIN is entered for you. ` +
@@ -1308,14 +1485,18 @@ export class SettingsView implements AppView {
       buttons: [
         {
           label: "Save",
-          onChosen: () =>
+          closesDialog: false,
+          onChosen: () => {
+            if (!this.isEnteredProfilePinValid(profilePinInput.value.trim())) return;
+            profilePinDialog.close();
             this.saveStreamingProfiles([
               {
                 profileStreamingSite: pinStreamingSite,
                 profileName: this.app.preferences.streamingProfileName(pinStreamingSite.pluginKey),
                 profilePin: profilePinInput.value.trim(),
               },
-            ]),
+            ]);
+          },
         },
         { label: "Cancel" },
       ],
@@ -1343,32 +1524,91 @@ export class SettingsView implements AppView {
       this.renderSettings();
       return;
     }
-    const profileSaveFailureMessages: string[] = [];
-    let unfinishedProfileSaveCount = streamingProfilesToSave.length;
-    // TODO: Validate
-    const finishOneProfileSave = () => {
-      unfinishedProfileSaveCount -= 1;
-      if (unfinishedProfileSaveCount > 0 || !this.rootElement.isConnected) return;
-      this.renderSettings();
-      if (profileSaveFailureMessages.length === 0) return;
+    const streamingProfileChanges: StreamingProfileChange[] = streamingProfilesToSave.map(
+      ({ profileStreamingSite, profileName, profilePin }) => ({
+        pluginKey: profileStreamingSite.pluginKey,
+        profileName,
+        // Only a site that asks for a PIN keeps one.
+        profilePin: profileStreamingSite.pinEntry === undefined ? "" : profilePin,
+      }),
+    );
+    this.app.accountSettings.updateAccountStreamingProfiles(
+      streamingProfileChanges,
+      () => {
+        if (this.rootElement.isConnected) this.renderSettings();
+      },
+      (failureMessage) => {
+        if (!this.rootElement.isConnected) return;
+        this.renderSettings();
+        showDialog(this.app.remoteInput, {
+          title: "Something went wrong",
+          message: failureMessage,
+          buttons: [{ label: "OK" }],
+        });
+      },
+    );
+  }
+
+  // TODO: Validate
+  /** Returns whether the profile rows show that they are locked: signed in, without the secrets key on this device. */
+  private areStreamingProfilesLocked(): boolean {
+    return this.app.preferences.isSignedIn && this.app.preferences.secretsLockState !== "UNLOCKED";
+  }
+
+  // TODO: Validate
+  /** Returns whether a PIN can be saved, and shows a dialog that says why when it cannot. */
+  private isEnteredProfilePinValid(enteredProfilePin: string): boolean {
+    if (PROFILE_PIN_PATTERN.test(enteredProfilePin)) return true;
+    showDialog(this.app.remoteInput, {
+      title: "This PIN can't be saved",
+      message: "A PIN can only have digits, and at most 16 of them.",
+      buttons: [{ label: "OK" }],
+    });
+    return false;
+  }
+
+  // TODO: Validate
+  /** Asks for the account password, and opens or sets up the encrypted streaming profiles with it. */
+  private showUnlockSecretsDialog(): void {
+    const isSettingUp = this.app.preferences.secretsLockState === "NOT_SET_UP";
+    const accountPasswordInput = textInput("Account password", "password");
+    showDialog(this.app.remoteInput, {
+      title: isSettingUp ? "Set up encrypted profiles" : "Unlock encrypted profiles",
+      message:
+        "Streaming profiles are encrypted on your device with a key made from your account password. Enter the " +
+        "password to open them on this device.",
+      contentElements: [accountPasswordInput],
+      buttons: [
+        {
+          label: isSettingUp ? "Set up" : "Unlock",
+          onChosen: () => {
+            const enteredAccountPassword = accountPasswordInput.value;
+            if (enteredAccountPassword.length === 0) return;
+            void this.unlockSecrets(enteredAccountPassword);
+          },
+        },
+        { label: "Cancel" },
+      ],
+    });
+    accountPasswordInput.focus();
+  }
+
+  // TODO: Validate
+  private async unlockSecrets(enteredAccountPassword: string): Promise<void> {
+    try {
+      await this.app.accountSettings.unlockSecretsWithPassword(enteredAccountPassword);
+    } catch (unlockError) {
+      console.warn("Couldn't unlock the encrypted secrets", unlockError);
+      if (!this.rootElement.isConnected) return;
+      // AES-GCM refuses to decrypt with a key made from a wrong password.
+      const isWrongPassword = unlockError instanceof DOMException && unlockError.name === "OperationError";
       showDialog(this.app.remoteInput, {
-        title: "Something went wrong",
-        message: profileSaveFailureMessages.join(" "),
+        title: "Couldn't unlock the profiles",
+        message: isWrongPassword ? "The password is not correct." : errorMessage(unlockError),
         buttons: [{ label: "OK" }],
       });
-    };
-    for (const { profileStreamingSite, profileName, profilePin } of streamingProfilesToSave) {
-      this.app.accountSettings.updateAccountStreamingProfile(
-        profileStreamingSite.pluginKey,
-        profileName.length === 0 ? null : profileName,
-        profilePin.length === 0 ? null : profilePin,
-        finishOneProfileSave,
-        (failureMessage) => {
-          profileSaveFailureMessages.push(failureMessage);
-          finishOneProfileSave();
-        },
-      );
     }
+    if (this.rootElement.isConnected) this.renderSettings();
   }
 
   // TODO: Validate
@@ -1449,7 +1689,7 @@ export class SettingsView implements AppView {
     const profilePinInput = textInput("PIN, if the profile has one");
     profilePinInput.inputMode = "numeric";
     profilePinInput.value = this.allWebsitesUnsavedStreamingProfilePin ?? this.sharedSavedStreamingProfilePin() ?? "";
-    showDialog(this.app.remoteInput, {
+    const profilePinDialog = showDialog(this.app.remoteInput, {
       title: "Profile PIN on every website",
       message:
         `When ${pinSiteNames} asks for the picked profile's PIN, this PIN is entered for you. Leave the PIN empty ` +
@@ -1458,7 +1698,10 @@ export class SettingsView implements AppView {
       buttons: [
         {
           label: "Done",
+          closesDialog: false,
           onChosen: () => {
+            if (!this.isEnteredProfilePinValid(profilePinInput.value.trim())) return;
+            profilePinDialog.close();
             this.allWebsitesUnsavedStreamingProfilePin = profilePinInput.value.trim();
             this.renderSettings();
           },
@@ -1589,12 +1832,37 @@ function sectionHeading(headingText: string): HTMLDivElement {
 
 // TODO: Validate
 function streamingProfileWarning(): HTMLDivElement {
-  const streamingProfileWarningElement = textLabel(STREAMING_PROFILE_WARNING_REST, "settings-note");
-  const redWarningSentences = document.createElement("span");
-  redWarningSentences.className = "settings-red-warning";
-  redWarningSentences.textContent = STREAMING_PROFILE_WARNING_RED_SENTENCES;
-  streamingProfileWarningElement.prepend(redWarningSentences);
-  return streamingProfileWarningElement;
+  return textLabel(STREAMING_PROFILE_ENCRYPTION_NOTE, "settings-note");
+}
+
+// TODO: Validate
+/** Returns the settings button that shows how the saved profile names and PINs are protected in a popup. */
+function streamingProfileEncryptionExplanationButton(remoteInput: RemoteInput): HTMLButtonElement {
+  const explanationButton = settingButton(() =>
+    showDialog(remoteInput, {
+      title: STREAMING_PROFILE_ENCRYPTION_EXPLANATION_TITLE,
+      message: STREAMING_PROFILE_ENCRYPTION_EXPLANATION,
+      buttons: [{ label: "OK" }],
+    }),
+  );
+  explanationButton.textContent = STREAMING_PROFILE_ENCRYPTION_EXPLANATION_TITLE;
+  return explanationButton;
+}
+
+// TODO: Validate
+/** Returns why a custom media sign-in cannot be saved next to the other sign-ins, or null when it can. */
+function customMediaSignInProblem(
+  signInToCheck: CustomMediaSignIn,
+  otherSavedSignIns: CustomMediaSignIn[],
+): string | null {
+  if (!HTTPS_WEB_ADDRESS_PREFIX_PATTERN.test(signInToCheck.web_address_prefix)) {
+    return "The web address must start with https://";
+  }
+  if (otherSavedSignIns.some((otherSignIn) => otherSignIn.web_address_prefix === signInToCheck.web_address_prefix)) {
+    return "Another sign-in has the same web address";
+  }
+  if (signInToCheck.username.length === 0) return "Enter a user name";
+  return null;
 }
 
 // TODO: Validate

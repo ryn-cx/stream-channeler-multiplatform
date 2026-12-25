@@ -1,5 +1,6 @@
 // TODO: Validate
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import secretVaultVectors from "./secret-vault-vectors.json";
 
 const gmValueKeyToStoredValue = new Map<string, unknown>();
 
@@ -16,6 +17,14 @@ vi.mock("../../src/userscript/gm-values", () => ({
 }));
 
 const { LocalAppStorage } = await import("../../src/data/local-app-storage");
+
+const VECTOR_SECRET_VAULT = {
+  key_derivation_iterations: secretVaultVectors.key_derivation_iterations,
+  key_derivation_salt: secretVaultVectors.key_derivation_salt,
+  password_wrapped_secrets_key: secretVaultVectors.password_wrapped_secrets_key,
+  encrypted_secrets: secretVaultVectors.encrypted_secrets,
+  revision: 1,
+};
 
 describe("LocalAppStorage", () => {
   beforeEach(() => gmValueKeyToStoredValue.clear());
@@ -36,14 +45,55 @@ describe("LocalAppStorage", () => {
     expect(localAppStorage.afterVideoEnds).toBe("RETURN_TO_GUIDE");
   });
 
-  it("reads the account's profile name and ignores the number that only the Android app uses", async () => {
+  it("reads the account's profiles from the encrypted secrets and the device profile of a site they do not have", async () => {
     gmValueKeyToStoredValue.set("accessToken", "token");
-    gmValueKeyToStoredValue.set("accountUserJson", {
-      plugin_key_to_profile: { Netflix: { profile_name: "Kids", profile_number: 3 }, Hulu: { profile_number: 2 } },
+    gmValueKeyToStoredValue.set("settingsKeyToDeviceStreamingProfile", {
+      Netflix: { profileName: "Device", profilePin: "5678" },
+      Hulu: { profileName: "Device Hulu", profilePin: "" },
+      Crunchyroll: { profileName: "Device Crunchyroll", profilePin: "4321" },
+    });
+    gmValueKeyToStoredValue.set("storedSecretsKey", {
+      userId: secretVaultVectors.user_id,
+      secretsKeyBase64: secretVaultVectors.secrets_key,
+    });
+    gmValueKeyToStoredValue.set("secretVault", VECTOR_SECRET_VAULT);
+    const localAppStorage = await LocalAppStorage.load();
+    expect(localAppStorage.secretsLockState).toBe("UNLOCKED");
+    expect(localAppStorage.streamingProfileName("Netflix")).toBe("Kids");
+    expect(localAppStorage.streamingProfilePin("Netflix")).toBe("1234");
+    // Hulu's encrypted profile has only the number that Android uses, so its empty name is used over the device's.
+    expect(localAppStorage.streamingProfileName("Hulu")).toBe("");
+    expect(localAppStorage.streamingProfileName("Crunchyroll")).toBe("Device Crunchyroll");
+    expect(localAppStorage.streamingProfilePin("Crunchyroll")).toBe("4321");
+    expect(localAppStorage.customMediaSignIns()).toEqual([
+      { web_address_prefix: "https://files.example.com/", username: "someone", password: "p@ss:w/rd ü" },
+    ]);
+  });
+
+  it("forgets a stored secrets key that does not open the encrypted secrets and uses the device profile", async () => {
+    gmValueKeyToStoredValue.set("accessToken", "token");
+    gmValueKeyToStoredValue.set("storedSecretsKey", {
+      userId: secretVaultVectors.user_id,
+      secretsKeyBase64: btoa("x".repeat(32)),
+    });
+    gmValueKeyToStoredValue.set("secretVault", VECTOR_SECRET_VAULT);
+    gmValueKeyToStoredValue.set("settingsKeyToDeviceStreamingProfile", {
+      Netflix: { profileName: "Device", profilePin: "" },
     });
     const localAppStorage = await LocalAppStorage.load();
-    expect(localAppStorage.streamingProfileName("Netflix")).toBe("Kids");
-    expect(localAppStorage.streamingProfileName("Hulu")).toBe("");
+    await localAppStorage.finishPendingWrites();
+    expect(localAppStorage.secretsLockState).toBe("LOCKED");
+    expect(localAppStorage.streamingProfileName("Netflix")).toBe("Device");
+    expect(gmValueKeyToStoredValue.has("storedSecretsKey")).toBe(false);
+  });
+
+  it("reads the profile saved on this device when signed out", async () => {
+    gmValueKeyToStoredValue.set("settingsKeyToDeviceStreamingProfile", {
+      Netflix: { profileName: "Device", profilePin: "5678" },
+    });
+    const localAppStorage = await LocalAppStorage.load();
+    expect(localAppStorage.streamingProfileName("Netflix")).toBe("Device");
+    expect(localAppStorage.streamingProfilePin("Netflix")).toBe("5678");
   });
 
   it("reads the duplicate episode settings from the account and maps the API's sub or dub value", async () => {

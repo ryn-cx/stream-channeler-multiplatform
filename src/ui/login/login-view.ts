@@ -1,7 +1,8 @@
 // TODO: Validate
 
 import { describeLoadError, errorMessage } from "../../data/load-errors";
-import type { DeviceSignInCode } from "../../data/models";
+import type { DeviceSignInCode, DeviceSignInToken } from "../../data/models";
+import { type DeviceSignInKeyPair, deviceSecurityCode, newDeviceSignInKeyPair } from "../../data/secret-vault";
 import { ApiException } from "../../data/stream-channeler-api";
 import type { StreamChannelerApp } from "../../stream-channeler-app";
 import { LOGO_URL } from "../../userscript/userscript-pages";
@@ -22,6 +23,7 @@ export class LoginView implements AppView {
   private readonly codeSignInInstructionsText: HTMLDivElement;
   private readonly verificationLink: HTMLAnchorElement;
   private readonly userCodeText: HTMLDivElement;
+  private readonly securityCodeText: HTMLDivElement;
   private readonly usernameInput: HTMLInputElement;
   private readonly passwordInput: HTMLInputElement;
   private readonly signInButton: HTMLButtonElement;
@@ -47,6 +49,7 @@ export class LoginView implements AppView {
     this.verificationLink.target = "_blank";
     this.verificationLink.rel = "noopener";
     this.userCodeText = textLabel("", "login-user-code");
+    this.securityCodeText = textLabel("", "login-code-instructions");
     this.usernameInput = textInput("Email", "email");
     this.passwordInput = textInput("Password", "password");
     this.signInButton = actionButton("Sign in", () => this.signIn());
@@ -55,6 +58,7 @@ export class LoginView implements AppView {
     setShown(this.codeSignInInstructionsText, false);
     setShown(this.verificationLink, false);
     setShown(this.userCodeText, false);
+    setShown(this.securityCodeText, false);
     setShown(this.statusMessageText, false);
     const loginForm = document.createElement("div");
     loginForm.className = "login-form";
@@ -69,6 +73,7 @@ export class LoginView implements AppView {
       this.codeSignInInstructionsText,
       this.verificationLink,
       this.userCodeText,
+      this.securityCodeText,
       textLabel("Or sign in with your email and password", "login-password-heading"),
       this.usernameInput,
       this.passwordInput,
@@ -138,6 +143,7 @@ export class LoginView implements AppView {
       try {
         const accessToken = await this.app.api.logIn(enteredUsername, enteredPassword);
         const signedInDisplayName = (await this.saveAccessTokenAndReadDisplayName(accessToken)) ?? enteredUsername;
+        await this.app.accountSettings.unlockSecretsAfterPasswordSignIn(enteredPassword);
         if (!this.isShown) return;
         this.setSigningIn(false);
         this.finishSignIn(signedInDisplayName);
@@ -158,10 +164,16 @@ export class LoginView implements AppView {
     setShown(this.codeSignInInstructionsText, true);
     setShown(this.verificationLink, false);
     setShown(this.userCodeText, false);
+    setShown(this.securityCodeText, false);
     void (async () => {
       let deviceSignInCode: DeviceSignInCode;
+      let deviceSignInKeyPair: DeviceSignInKeyPair;
+      let securityCode: string;
       try {
-        deviceSignInCode = await this.app.api.requestDeviceSignInCode();
+        // Each sign-in code gets a new key pair, so a key pair is never used for two sign-ins.
+        deviceSignInKeyPair = await newDeviceSignInKeyPair();
+        securityCode = await deviceSecurityCode(deviceSignInKeyPair.devicePublicKeyBase64);
+        deviceSignInCode = await this.app.api.requestDeviceSignInCode(deviceSignInKeyPair.devicePublicKeyBase64);
       } catch (codeRequestError) {
         this.showCodeSignInFailure(
           codeSignInAttempt,
@@ -170,10 +182,14 @@ export class LoginView implements AppView {
         return;
       }
       if (codeSignInAttempt !== this.currentCodeSignInAttempt || !this.isShown) return;
-      this.showSignInCode(deviceSignInCode);
+      this.showSignInCode(deviceSignInCode, securityCode);
       let signedInDisplayName: string | null | undefined;
       try {
-        signedInDisplayName = await this.waitForCodeToBeEntered(deviceSignInCode, codeSignInAttempt);
+        signedInDisplayName = await this.waitForCodeToBeEntered(
+          deviceSignInCode,
+          deviceSignInKeyPair,
+          codeSignInAttempt,
+        );
       } catch (codeCheckError) {
         this.showCodeSignInFailure(
           codeSignInAttempt,
@@ -191,15 +207,16 @@ export class LoginView implements AppView {
   // TODO: Validate
   private async waitForCodeToBeEntered(
     deviceSignInCode: DeviceSignInCode,
+    deviceSignInKeyPair: DeviceSignInKeyPair,
     codeSignInAttempt: number,
   ): Promise<string | null | undefined> {
     const codeExpiresAt = performance.now() + deviceSignInCode.expiresInSeconds * 1000;
     while (performance.now() < codeExpiresAt) {
       await wait(deviceSignInCode.pollIntervalSeconds * 1000);
       if (codeSignInAttempt !== this.currentCodeSignInAttempt) return undefined;
-      let accessToken: string | null = null;
+      let deviceSignInToken: DeviceSignInToken | null = null;
       try {
-        accessToken = await this.app.api.exchangeDeviceSignInCode(deviceSignInCode.deviceCode);
+        deviceSignInToken = await this.app.api.exchangeDeviceSignInCode(deviceSignInCode.deviceCode);
       } catch (codeCheckError) {
         if (
           codeCheckError instanceof ApiException &&
@@ -209,23 +226,34 @@ export class LoginView implements AppView {
           throw codeCheckError;
         }
       }
-      if (accessToken === null) continue;
+      if (deviceSignInToken === null) continue;
       if (codeSignInAttempt !== this.currentCodeSignInAttempt) return undefined;
-      return this.saveAccessTokenAndReadDisplayName(accessToken);
+      const signedInDisplayName = await this.saveAccessTokenAndReadDisplayName(deviceSignInToken.accessToken);
+      // The website sends the secrets key only when it had the key open, so without it the secrets stay locked.
+      if (deviceSignInToken.approverPublicKey !== null && deviceSignInToken.transferWrappedSecretsKey !== null) {
+        await this.app.accountSettings.storeSecretsKeyFromDeviceTransfer(
+          deviceSignInKeyPair.devicePrivateKey,
+          deviceSignInToken.approverPublicKey,
+          deviceSignInToken.transferWrappedSecretsKey,
+        );
+      }
+      return signedInDisplayName;
     }
     this.showCodeSignInFailure(codeSignInAttempt, "The code expired. Select Sign in with a code to get a new one.");
     return undefined;
   }
 
   // TODO: Validate
-  private showSignInCode(deviceSignInCode: DeviceSignInCode): void {
+  private showSignInCode(deviceSignInCode: DeviceSignInCode, securityCode: string): void {
     const verificationAddress = deviceSignInCode.verificationUri.replace(/^https?:\/\//, "");
     this.codeSignInInstructionsText.textContent = "On your phone or computer, go to this address and enter this code:";
     this.verificationLink.href = deviceSignInCode.verificationUri;
     this.verificationLink.textContent = verificationAddress;
     this.userCodeText.textContent = deviceSignInCode.userCode;
+    this.securityCodeText.textContent = `Security code: ${securityCode}. Check that the website shows the same code.`;
     setShown(this.verificationLink, true);
     setShown(this.userCodeText, true);
+    setShown(this.securityCodeText, true);
     this.codeSignInButton.textContent = "Get a new code";
   }
 
@@ -247,6 +275,7 @@ export class LoginView implements AppView {
     setShown(this.codeSignInInstructionsText, false);
     setShown(this.verificationLink, false);
     setShown(this.userCodeText, false);
+    setShown(this.securityCodeText, false);
     this.codeSignInButton.textContent = "Sign in with a code";
   }
 
