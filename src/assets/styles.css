@@ -818,6 +818,13 @@ body {
   font-size: 0.875rem;
 }
 
+/* TODO: Validate */
+.channel-browse-actions {
+  display: flex;
+  gap: 0.5rem;
+  margin: -0.25rem 0 1rem;
+}
+
 /* One row per episode, like a TV app's episode list. */
 .channel-browse-list {
   display: flex;

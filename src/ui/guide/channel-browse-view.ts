@@ -3,7 +3,7 @@ import { detailPanelEpisodeTitleLines } from "../../data/episode-titles";
 import type { EpisodeTitleChoice, GuideChannel, GuideVideo } from "../../data/models";
 import type { ImageLoader } from "../common/image-loader";
 import type { RemoteAction } from "../common/remote-input";
-import { textLabel } from "../common/ui";
+import { actionButton, setShown, textLabel } from "../common/ui";
 import { formatVideoDuration } from "./guide-time-formatting";
 import { writeTitleLine } from "./title-line-element";
 
@@ -12,6 +12,8 @@ export interface ChannelBrowseListener {
   onBrowsedVideoChosen(channel: GuideChannel, video: GuideVideo): void;
   onBrowsedVideoMenuRequested(channel: GuideChannel, video: GuideVideo): void;
   onBrowsedVideosNearEnd(channel: GuideChannel): void;
+  onBrowsedChannelShuffleEpisodesChosen(channel: GuideChannel): void;
+  onBrowsedChannelRefreshEpisodesChosen(channel: GuideChannel): void;
   onChannelBrowseClosed(): void;
 }
 
@@ -31,6 +33,8 @@ export class ChannelBrowseView {
   readonly rootElement: HTMLDivElement;
   private readonly channelNameText: HTMLElement;
   private readonly channelAuthorText: HTMLElement;
+  private readonly shuffleEpisodesButton: HTMLButtonElement;
+  private readonly refreshEpisodesButton: HTMLButtonElement;
   private readonly episodeRowsList: HTMLDivElement;
   private shownChannelValue: GuideChannel | null = null;
   private shownVideos: GuideVideo[] = [];
@@ -45,9 +49,18 @@ export class ChannelBrowseView {
     this.rootElement.hidden = true;
     this.channelNameText = textLabel("", "channel-browse-name");
     this.channelAuthorText = textLabel("", "channel-browse-author");
+    this.shuffleEpisodesButton = actionButton("Shuffle Episodes", () => {
+      if (this.shownChannelValue !== null) this.listener.onBrowsedChannelShuffleEpisodesChosen(this.shownChannelValue);
+    });
+    this.refreshEpisodesButton = actionButton("Refresh Episodes", () => {
+      if (this.shownChannelValue !== null) this.listener.onBrowsedChannelRefreshEpisodesChosen(this.shownChannelValue);
+    });
+    const channelActionButtonRow = document.createElement("div");
+    channelActionButtonRow.className = "channel-browse-actions";
+    channelActionButtonRow.append(this.shuffleEpisodesButton, this.refreshEpisodesButton);
     this.episodeRowsList = document.createElement("div");
     this.episodeRowsList.className = "channel-browse-list";
-    this.rootElement.append(this.channelNameText, this.channelAuthorText, this.episodeRowsList);
+    this.rootElement.append(this.channelNameText, this.channelAuthorText, channelActionButtonRow, this.episodeRowsList);
   }
 
   // TODO: Validate
@@ -56,8 +69,10 @@ export class ChannelBrowseView {
   }
 
   // TODO: Validate
-  show(channel: GuideChannel, shownEpisodeTitleChoice: EpisodeTitleChoice): void {
+  show(channel: GuideChannel, shownEpisodeTitleChoice: EpisodeTitleChoice, showsRefreshEpisodesButton: boolean): void {
     this.shownChannelValue = null;
+    // Refreshing a channel's episodes needs an account, like the guide's channel menu.
+    setShown(this.refreshEpisodesButton, showsRefreshEpisodesButton);
     this.shownVideos = [];
     this.episodeRowsList.replaceChildren();
     this.rootElement.hidden = false;
@@ -107,9 +122,16 @@ export class ChannelBrowseView {
 
   // TODO: Validate
   handleRemoteAction(remoteAction: RemoteAction): boolean {
+    const focusedChannelActionButton = this.focusedChannelActionButton();
+    if (focusedChannelActionButton !== null) return this.handleChannelActionButtonRemoteAction(remoteAction);
     const focusedRowIndex = this.focusedRowIndex() ?? 0;
     switch (remoteAction) {
       case "up":
+        // Up from the first row focuses the channel's buttons above the rows.
+        if (focusedRowIndex === 0) {
+          this.shuffleEpisodesButton.focus();
+          return true;
+        }
         this.focusRow(focusedRowIndex - 1);
         return true;
       case "down":
@@ -148,6 +170,56 @@ export class ChannelBrowseView {
       default:
         return true;
     }
+  }
+
+  // TODO: Validate
+  /**
+   * Moves between the channel's buttons with left and right, presses the focused one with select, and goes down to
+   * the first row.
+   *
+   * TODO: Warning: This docstring was AI generated.
+   */
+  private handleChannelActionButtonRemoteAction(remoteAction: RemoteAction): boolean {
+    const shownChannelActionButtons = this.shownChannelActionButtons();
+    const focusedChannelActionButtonIndex = shownChannelActionButtons.indexOf(
+      document.activeElement as HTMLButtonElement,
+    );
+    switch (remoteAction) {
+      case "left":
+        shownChannelActionButtons[Math.max(focusedChannelActionButtonIndex - 1, 0)]?.focus();
+        return true;
+      case "right":
+        shownChannelActionButtons[
+          Math.min(focusedChannelActionButtonIndex + 1, shownChannelActionButtons.length - 1)
+        ]?.focus();
+        return true;
+      case "down":
+        this.focusRow(0);
+        return true;
+      case "select":
+        shownChannelActionButtons[focusedChannelActionButtonIndex]?.click();
+        return true;
+      case "back":
+        this.listener.onChannelBrowseClosed();
+        return true;
+      default:
+        return true;
+    }
+  }
+
+  // TODO: Validate
+  private shownChannelActionButtons(): HTMLButtonElement[] {
+    return [this.shuffleEpisodesButton, this.refreshEpisodesButton].filter(
+      (channelActionButton) => !channelActionButton.hidden,
+    );
+  }
+
+  // TODO: Validate
+  private focusedChannelActionButton(): HTMLButtonElement | null {
+    return (
+      this.shownChannelActionButtons().find((channelActionButton) => channelActionButton === document.activeElement) ??
+      null
+    );
   }
 
   // TODO: Validate

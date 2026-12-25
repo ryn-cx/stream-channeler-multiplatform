@@ -829,7 +829,12 @@ export class GuideView implements AppView, GuideGridListener, ChannelBrowseListe
     const showFailure = (failureMessage: string) => this.showErrorPopup(failureMessage);
     const browseChannelMenuItem: MenuItem = {
       label: "Browse Channel",
-      action: () => this.channelBrowseView.show(guideRow.channel, this.app.preferences.episodeTitleChoice),
+      action: () =>
+        this.channelBrowseView.show(
+          guideRow.channel,
+          this.app.preferences.episodeTitleChoice,
+          this.app.preferences.isSignedIn,
+        ),
     };
     if (!this.app.preferences.isSignedIn) {
       showActionMenu(this.app.remoteInput, guideRow.channel.name ?? "Untitled channel", [
@@ -866,6 +871,16 @@ export class GuideView implements AppView, GuideGridListener, ChannelBrowseListe
   // TODO: Validate
   onBrowsedVideosNearEnd(channel: GuideChannel): void {
     this.app.guideRepository.loadMoreVideos(channel.id);
+  }
+
+  // TODO: Validate
+  onBrowsedChannelShuffleEpisodesChosen(channel: GuideChannel): void {
+    this.app.guideRepository.resortChannels([channel.id]);
+  }
+
+  // TODO: Validate
+  onBrowsedChannelRefreshEpisodesChosen(channel: GuideChannel): void {
+    this.app.guideRepository.checkChannelsForNewEpisodes([channel.id]);
   }
 
   // TODO: Validate
