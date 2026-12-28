@@ -232,7 +232,12 @@ export class GuideGridView {
           ) {
             this.focusedVideoIndex = lastFocusableVideoIndex(matchingRow);
           } else {
-            this.focusedVideoIndex = videoIndexAtMinute(matchingRow, this.focusAnchorMinute);
+            this.focusedVideoIndex = videoIndexAtMinute(
+              matchingRow,
+              previouslyFocusedRow.isWaitingForVideos
+                ? Math.max(this.focusAnchorMinute, this.visibleStartMinute())
+                : this.focusAnchorMinute,
+            );
           }
         }
       }
@@ -574,6 +579,14 @@ export class GuideGridView {
     this.invalidate();
     this.notifyFocusedCell();
     return true;
+  }
+
+  // TODO: Validate
+  visibleRowRange(): { firstVisibleRowIndex: number; lastVisibleRowIndex: number } {
+    return {
+      firstVisibleRowIndex: Math.floor(this.scrollYPx / this.rowHeightPx),
+      lastVisibleRowIndex: Math.floor((this.scrollYPx + this.rowsViewportHeight()) / this.rowHeightPx),
+    };
   }
 
   // TODO: Validate

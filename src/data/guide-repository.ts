@@ -15,16 +15,30 @@ import {
   type GuideVideo,
   hasAutomaticSettings,
   type OrderSeeds,
+  type WaitingVideosStatus,
 } from "./models";
-import { channelListQuery, PagedChannelList } from "./paged-channel-list";
+import { type ChannelListQuery, channelListQuery, PagedChannelList } from "./paged-channel-list";
 import type { StreamChannelerApi } from "./stream-channeler-api";
 import { ConcurrencyLimitedQueue, SerialTaskQueue } from "./task-queues";
 
 const CHANNEL_PAGE_SIZE = 20;
+// Names alone are quick to download, so later pages list many channels at once.
+const CHANNEL_NAMES_PAGE_SIZE = 200;
+// CHANNEL_NAMES_PAGE_SIZE is a multiple of this, so no group spans two pages of names.
+const WAITING_VIDEOS_GROUP_SIZE = 10;
+const PAUSE_AFTER_FAILED_WAITING_VIDEOS = 3000;
 const LOAD_MORE_VIDEOS_PAGE_SIZE = 512;
 const SHOWN_FAILED_CHANNEL_NAMES = 3;
 
 export type GuideChangeListener = () => void;
+
+interface ChannelWaitingForVideos {
+  listItem: ChannelListItem;
+  query: ChannelListQuery;
+  queryOffset: number;
+  channelWithoutVideos: GuideChannel;
+  didLastLoadFail: boolean;
+}
 
 // TODO: Validate
 export class GuideRepository {
@@ -36,6 +50,9 @@ export class GuideRepository {
   private readonly backgroundWriteQueue = new SerialTaskQueue();
   private readonly guideCache = new GuideCache(this.backgroundWriteQueue);
   private readonly channelsById = new Map<string, GuideChannel>();
+  private readonly channelIdToChannelWaitingForVideos = new Map<string, ChannelWaitingForVideos>();
+  private isLoadingWaitingVideos = false;
+  private waitingVideosPausedUntil = 0;
   private readonly listeners = new Set<GuideChangeListener>();
   private readonly channelIdToRunningAction = new Map<string, ChannelEpisodesAction>();
   private readonly channelIdToFailedAction = new Map<string, ChannelEpisodesAction>();
@@ -71,7 +88,9 @@ export class GuideRepository {
   // TODO: Validate
   channelsIn(channelList: PagedChannelList): GuideChannel[] {
     return [...channelList.channelIds].flatMap((channelId) => {
-      const listedChannel = this.channelsById.get(channelId);
+      const listedChannel =
+        this.channelsById.get(channelId) ??
+        this.channelIdToChannelWaitingForVideos.get(channelId)?.channelWithoutVideos;
       return listedChannel === undefined ? [] : [listedChannel];
     });
   }
@@ -218,6 +237,7 @@ export class GuideRepository {
   clearForAccountChange(): void {
     this.refreshGeneration++;
     this.channelsById.clear();
+    this.channelIdToChannelWaitingForVideos.clear();
     this.favoriteChannelIds = new Set();
     for (const guideChannelList of this.guideScopeToChannelList.values()) guideChannelList.isDiscarded = true;
     this.guideScopeToChannelList.clear();
@@ -291,6 +311,7 @@ export class GuideRepository {
             onChannelLoaded: (loadedChannel) => {
               if (generation !== this.refreshGeneration) return;
               this.channelsById.set(loadedChannel.id, loadedChannel);
+              this.channelIdToChannelWaitingForVideos.delete(loadedChannel.id);
               this.notifyListeners();
             },
           },
@@ -318,11 +339,15 @@ export class GuideRepository {
         this.channelsById.clear();
         for (const [channelId, refreshedChannel] of refreshedChannelsById)
           this.channelsById.set(channelId, refreshedChannel);
+        for (const waitingChannelId of [...this.channelIdToChannelWaitingForVideos.keys()]) {
+          if (!keptChannelIdsFromFailedLists.has(waitingChannelId)) {
+            this.channelIdToChannelWaitingForVideos.delete(waitingChannelId);
+          }
+        }
         for (const [guideScope, firstPageListItems] of guideScopeToFirstPageResult) {
           if (firstPageListItems === null) continue;
           const firstPageChannelIds = firstPageListItems.map((listItem) => listItem.id);
           const replacementChannelList = this.replaceGuideChannelList(guideScope, firstPageChannelIds);
-          replacementChannelList.nextPageIndex = 1;
           replacementChannelList.loadStatus = firstPageListItems.length === 0 ? "EXHAUSTED" : "IDLE";
           if (guideScope === "FAVORITES") this.favoriteChannelIds = new Set(firstPageChannelIds);
         }
@@ -372,82 +397,55 @@ export class GuideRepository {
     channelList.loadStatus = "LOADING";
     channelList.lastErrorMessage = null;
     this.notifyListeners();
-    const knownChannelIds = new Set(this.channelsById.keys());
-    const listedChannelIds = new Set(channelList.channelIds);
-    const firstQueryIndexToTry = channelList.queryIndex;
-    const firstPageIndexToTry = channelList.nextPageIndex;
-    const watchedEpisodeIds = this.preferences.readWatchedEpisodeIds();
     void this.coordinatorQueue.run(async () => {
       try {
-        const loadMoreProblems: string[] = [];
         const sentOrderSeeds = this.orderSeedsToSend();
-        let queryIndex = firstQueryIndexToTry;
-        let pageIndex = firstPageIndexToTry;
-        let pageAttemptCount = 0;
-        let shownChannelCount = 0;
-        while (queryIndex < channelList.queries.length && pageAttemptCount < 8) {
-          pageAttemptCount++;
-          const pagedQuery = channelList.queries[queryIndex];
+        let hasListedNewChannels = false;
+        while (!hasListedNewChannels && channelList.queryIndex < channelList.queries.length) {
+          const pagedQuery = channelList.queries[channelList.queryIndex];
           if (pagedQuery === undefined) break;
+          const pageOffset = channelList.nextPageIndex * CHANNEL_NAMES_PAGE_SIZE;
           const pageListItems = await this.api.fetchChannelList(
             pagedQuery.guideScope,
-            pageIndex * CHANNEL_PAGE_SIZE,
-            CHANNEL_PAGE_SIZE,
+            pageOffset,
+            CHANNEL_NAMES_PAGE_SIZE,
             sentOrderSeeds?.channelOrderSeed ?? null,
             pagedQuery.filterOptions,
             pagedQuery.titleId,
+            false,
+            false,
           );
-          if (pageListItems.length < CHANNEL_PAGE_SIZE) {
-            queryIndex++;
-            pageIndex = 0;
+          if (channelList.isDiscarded) return;
+          if (pageListItems.length < CHANNEL_NAMES_PAGE_SIZE) {
+            channelList.queryIndex++;
+            channelList.nextPageIndex = 0;
           } else {
-            pageIndex++;
+            channelList.nextPageIndex++;
           }
-          if (pageListItems.length === 0) continue;
-          const pageNewlyListedItems = pageListItems.filter((listItem) => {
-            if (listedChannelIds.has(listItem.id)) return false;
-            listedChannelIds.add(listItem.id);
-            return true;
-          });
-          const pageNewlyListedChannelIds = pageNewlyListedItems.map((listItem) => listItem.id);
-          if (!channelList.isDiscarded) {
-            for (const newlyListedChannelId of pageNewlyListedChannelIds)
-              channelList.channelIds.add(newlyListedChannelId);
-            if (pagedQuery.guideScope === "FAVORITES") {
-              this.favoriteChannelIds = new Set([...this.favoriteChannelIds, ...pageNewlyListedChannelIds]);
+          const newlyListedChannelIds: string[] = [];
+          pageListItems.forEach((listItem, listItemIndex) => {
+            if (!channelList.channelIds.has(listItem.id)) {
+              channelList.channelIds.add(listItem.id);
+              newlyListedChannelIds.push(listItem.id);
             }
-            this.notifyListeners();
-          }
-          const pageAlreadyLoadedCount = pageNewlyListedItems.filter((listItem) =>
-            knownChannelIds.has(listItem.id),
-          ).length;
-          const pageUnloadedItems = pageNewlyListedItems.filter((listItem) => {
-            if (knownChannelIds.has(listItem.id)) return false;
-            knownChannelIds.add(listItem.id);
-            return true;
+            // A channel that is already listed is still added below when the last refresh could not load its episodes.
+            if (this.channelsById.has(listItem.id) || this.channelIdToChannelWaitingForVideos.has(listItem.id)) return;
+            this.channelIdToChannelWaitingForVideos.set(listItem.id, {
+              listItem,
+              query: pagedQuery,
+              queryOffset: pageOffset + listItemIndex,
+              // The logo is left out until the episodes are loaded, so scrolling quickly past thousands of channels
+              // does not download all of their logos.
+              channelWithoutVideos: { ...this.guideChannel(listItem, [], false), imageUrl: null },
+              didLastLoadFail: false,
+            });
           });
-          const pageLoadedChannels = await this.fetchChannelsWithVideos(
-            pageUnloadedItems,
-            sentOrderSeeds,
-            watchedEpisodeIds,
-            {
-              onChannelsFailed: (failedChannelsProblem) => loadMoreProblems.push(failedChannelsProblem),
-              onChannelLoaded: (loadedChannel) => {
-                if (channelList.isDiscarded) return;
-                if (this.channelsById.has(loadedChannel.id)) return;
-                this.channelsById.set(loadedChannel.id, loadedChannel);
-                this.notifyListeners();
-              },
-            },
-          );
-          shownChannelCount += pageAlreadyLoadedCount + pageLoadedChannels.length;
-          if (shownChannelCount >= CHANNEL_PAGE_SIZE) break;
+          if (pagedQuery.guideScope === "FAVORITES") {
+            this.favoriteChannelIds = new Set([...this.favoriteChannelIds, ...newlyListedChannelIds]);
+          }
+          hasListedNewChannels = newlyListedChannelIds.length > 0;
         }
-        if (channelList.isDiscarded) return;
-        channelList.queryIndex = queryIndex;
-        channelList.nextPageIndex = pageIndex;
-        channelList.loadStatus = queryIndex >= channelList.queries.length ? "EXHAUSTED" : "IDLE";
-        this.guideLoadProblems = [...new Set([...this.guideLoadProblems, ...loadMoreProblems])];
+        channelList.loadStatus = channelList.queryIndex >= channelList.queries.length ? "EXHAUSTED" : "IDLE";
         this.scheduleGuideCacheSave();
         this.notifyListeners();
       } catch (loadMoreError) {
@@ -458,6 +456,103 @@ export class GuideRepository {
         this.notifyListeners();
       }
     });
+  }
+
+  // TODO: Validate
+  /**
+   * Returns whether the listed channel's episodes are still to be loaded or could not be loaded, or null when the
+   * channel is not waiting for its episodes.
+   *
+   * TODO: Warning: This docstring was AI generated.
+   */
+  waitingVideosStatus(channelId: string): WaitingVideosStatus | null {
+    const channelWaitingForVideos = this.channelIdToChannelWaitingForVideos.get(channelId);
+    if (channelWaitingForVideos === undefined) return null;
+    return channelWaitingForVideos.didLastLoadFail ? "FAILED" : "LOADING";
+  }
+
+  // TODO: Validate
+  /**
+   * Loads the episodes of the first given channel that is waiting for them, together with the channels listed next to
+   * it. Does nothing while an earlier call is still loading, so the guide calls this repeatedly with the channels that
+   * are on the screen at that moment.
+   *
+   * TODO: Warning: This docstring was AI generated.
+   */
+  loadNextWaitingVideos(channelIdsInLoadOrder: string[]): void {
+    if (this.isLoadingWaitingVideos || this.isRefreshing || Date.now() < this.waitingVideosPausedUntil) return;
+    const channelsWaitingInLoadOrder = channelIdsInLoadOrder.flatMap((channelId) => {
+      const channelWaitingForVideos = this.channelIdToChannelWaitingForVideos.get(channelId);
+      return channelWaitingForVideos === undefined ? [] : [channelWaitingForVideos];
+    });
+    // Channels that failed are tried again last, so one broken channel does not block the others.
+    const nextChannelWaitingForVideos =
+      channelsWaitingInLoadOrder.find((channelWaitingForVideos) => !channelWaitingForVideos.didLastLoadFail) ??
+      channelsWaitingInLoadOrder[0];
+    if (nextChannelWaitingForVideos === undefined) return;
+    this.isLoadingWaitingVideos = true;
+    void this.loadWaitingVideosGroup(nextChannelWaitingForVideos).finally(() => {
+      this.isLoadingWaitingVideos = false;
+    });
+  }
+
+  // TODO: Validate
+  private async loadWaitingVideosGroup(groupMember: ChannelWaitingForVideos): Promise<void> {
+    const generation = this.refreshGeneration;
+    const pagedQuery = groupMember.query;
+    const groupNumber = Math.floor(groupMember.queryOffset / WAITING_VIDEOS_GROUP_SIZE);
+    const groupChannelsWaitingForVideos = [...this.channelIdToChannelWaitingForVideos.values()].filter(
+      (channelWaitingForVideos) =>
+        channelWaitingForVideos.query === pagedQuery &&
+        Math.floor(channelWaitingForVideos.queryOffset / WAITING_VIDEOS_GROUP_SIZE) === groupNumber,
+    );
+    const failedChannelIds = new Set<string>();
+    let loadedChannels: GuideChannel[] = [];
+    try {
+      const watchedEpisodeIds = this.preferences.readWatchedEpisodeIds();
+      const sentOrderSeeds = this.orderSeedsToSend();
+      const canUseBundledVideos =
+        sentOrderSeeds === null ||
+        groupChannelsWaitingForVideos.some(({ listItem }) => episodeSeedForChannel(sentOrderSeeds, listItem.id) === 0);
+      const groupListItemsWithVideos = canUseBundledVideos
+        ? await this.api.fetchChannelList(
+            pagedQuery.guideScope,
+            groupNumber * WAITING_VIDEOS_GROUP_SIZE,
+            WAITING_VIDEOS_GROUP_SIZE,
+            sentOrderSeeds?.channelOrderSeed ?? null,
+            pagedQuery.filterOptions,
+            pagedQuery.titleId,
+          )
+        : [];
+      const channelIdToListItemWithVideos = new Map(
+        groupListItemsWithVideos.map((listItemWithVideos) => [listItemWithVideos.id, listItemWithVideos]),
+      );
+      loadedChannels = await this.fetchChannelsWithVideos(
+        groupChannelsWaitingForVideos.map(({ listItem }) => channelIdToListItemWithVideos.get(listItem.id) ?? listItem),
+        sentOrderSeeds,
+        watchedEpisodeIds,
+        {
+          onChannelFailed: (failedListItem) => failedChannelIds.add(failedListItem.id),
+          onChannelLoaded: () => {},
+        },
+      );
+    } catch (waitingVideosError) {
+      console.warn("Couldn't load the listed channels' episodes", waitingVideosError);
+      for (const { listItem } of groupChannelsWaitingForVideos) failedChannelIds.add(listItem.id);
+    }
+    if (generation !== this.refreshGeneration) return;
+    for (const channelWaitingForVideos of groupChannelsWaitingForVideos) {
+      const channelId = channelWaitingForVideos.listItem.id;
+      if (failedChannelIds.has(channelId)) {
+        channelWaitingForVideos.didLastLoadFail = true;
+      } else {
+        this.channelIdToChannelWaitingForVideos.delete(channelId);
+      }
+    }
+    for (const loadedChannel of loadedChannels) this.channelsById.set(loadedChannel.id, loadedChannel);
+    if (failedChannelIds.size > 0) this.waitingVideosPausedUntil = Date.now() + PAUSE_AFTER_FAILED_WAITING_VIDEOS;
+    this.scheduleGuideCacheSave();
+    this.notifyListeners();
   }
 
   // TODO: Validate
@@ -894,6 +989,21 @@ export class GuideRepository {
   }
 
   // TODO: Validate
+  private guideChannel(listItem: ChannelListItem, videos: GuideVideo[], hasMoreVideos: boolean): GuideChannel {
+    return {
+      id: listItem.id,
+      name: listItem.customName ?? listItem.name,
+      number: listItem.customChannelNumber ?? listItem.channelNumber,
+      defaultOrder: listItem.defaultOrder,
+      videos,
+      imageUrl:
+        listItem.imageId !== null && listItem.customName === null ? this.api.channelImageUrl(listItem.imageId) : null,
+      hasMoreVideos,
+      authorUsername: listItem.authorUsername,
+    };
+  }
+
+  // TODO: Validate
   private async fetchChannelsWithVideos(
     listItems: ChannelListItem[],
     sentOrderSeeds: OrderSeeds | null,
@@ -915,19 +1025,11 @@ export class GuideRepository {
             usesBundledVideos && listItem.bundledVideosPage !== null
               ? listItem.bundledVideosPage
               : await this.api.fetchChannelVideos(listItem.id, channelEpisodeSeed);
-          const loadedChannel: GuideChannel = {
-            id: listItem.id,
-            name: listItem.customName ?? listItem.name,
-            number: listItem.customChannelNumber ?? listItem.channelNumber,
-            defaultOrder: listItem.defaultOrder,
-            videos: withLocallyWatchedVideos(channelVideosPage.videos, watchedEpisodeIds),
-            imageUrl:
-              listItem.imageId !== null && listItem.customName === null
-                ? this.api.channelImageUrl(listItem.imageId)
-                : null,
-            hasMoreVideos: channelVideosPage.hasMoreVideos,
-            authorUsername: listItem.authorUsername,
-          };
+          const loadedChannel = this.guideChannel(
+            listItem,
+            withLocallyWatchedVideos(channelVideosPage.videos, watchedEpisodeIds),
+            channelVideosPage.hasMoreVideos,
+          );
           channelLoadCallbacks.onChannelLoaded(loadedChannel);
           return loadedChannel;
         }),
@@ -979,7 +1081,14 @@ export class GuideRepository {
   private currentCachedGuide(): CachedGuide {
     const guideScopeToChannelIds: Partial<Record<GuideScope, string[]>> = {};
     for (const [guideScope, guideChannelList] of this.guideScopeToChannelList) {
-      guideScopeToChannelIds[guideScope] = [...guideChannelList.channelIds];
+      const listedChannelIds = [...guideChannelList.channelIds];
+      // The saved list ends before the first channel without loaded episodes. The channels after it are listed again
+      // in the server's order the next time the guide opens.
+      const firstWaitingChannelIndex = listedChannelIds.findIndex((channelId) =>
+        this.channelIdToChannelWaitingForVideos.has(channelId),
+      );
+      guideScopeToChannelIds[guideScope] =
+        firstWaitingChannelIndex === -1 ? listedChannelIds : listedChannelIds.slice(0, firstWaitingChannelIndex);
     }
     return {
       channels: [...this.channelsById.values()],

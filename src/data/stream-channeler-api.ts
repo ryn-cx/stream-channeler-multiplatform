@@ -251,6 +251,7 @@ export class StreamChannelerApi {
     filterOptions: JsonObject[] = [],
     titleId: string | null = null,
     runsAutomaticRefresh = false,
+    includesVideos = true,
   ): Promise<ChannelListItem[]> {
     const minimumCount = guideScope === "PUBLIC" ? "1" : "0";
     const channelListQuery: [string, string][] = [
@@ -269,11 +270,11 @@ export class StreamChannelerApi {
     const authorizationMode: AuthorizationMode = guideScope === "PUBLIC" ? "OPTIONAL" : "REQUIRED";
     const channelListJson = await this.requestJson(
       "GET",
-      apiUrl("/channels/with-episodes", channelListQuery),
+      apiUrl(includesVideos ? "/channels/with-episodes" : "/channels", channelListQuery),
       authorizationMode,
     );
     const channelsJson = arrayOfObjects(requiredArray(channelListJson, "data"));
-    const channelIdToEpisodesJson = requiredObject(channelListJson, "episodes");
+    const channelIdToEpisodesJson = includesVideos ? requiredObject(channelListJson, "episodes") : {};
     return channelsJson.map((channelJson) => {
       const channelId = requiredString(channelJson, "id");
       const bundledEpisodesJson = optionalObject(channelIdToEpisodesJson, channelId);

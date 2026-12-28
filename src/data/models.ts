@@ -85,6 +85,8 @@ export interface ChannelListItem {
   bundledVideosPage: GuideVideosPage | null;
 }
 
+export type WaitingVideosStatus = "LOADING" | "FAILED";
+
 export interface OrderSeeds {
   minimumEpisodeOrderSeed: number;
   channelOrderSeed: number;

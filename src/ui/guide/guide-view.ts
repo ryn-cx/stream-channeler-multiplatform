@@ -39,11 +39,21 @@ import { actionButton, setShown, textInput, textLabel } from "../common/ui";
 import { UpNextView } from "../upnext/up-next-view";
 import { type ChannelBrowseListener, ChannelBrowseView } from "./channel-browse-view";
 import { type GuideGridListener, GuideGridView } from "./guide-grid-view";
-import { type GuideRow, guideWindowStart, type ScheduledVideo, scheduleChannelVideos } from "./guide-row";
+import {
+  channelIdsInVideoLoadOrder,
+  type GuideRow,
+  guideWindowStart,
+  type ScheduledVideo,
+  scheduleChannelVideos,
+} from "./guide-row";
 import { formatSlotTime, formatVideoDuration } from "./guide-time-formatting";
 import { writeTitleLine } from "./title-line-element";
 
 const PENDING_WRITES_WAIT_BEFORE_LEAVING = 4_000;
+const CHANNEL_LOAD_CHECK_INTERVAL = 50;
+const CHANNELS_LISTED_AHEAD = 400;
+// Scrolling past more rows than this between two checks is faster than the server can order channels.
+const FAST_SCROLL_ROWS_PER_CHECK = 5;
 
 type MenuItem = { label: string; action: () => void };
 
@@ -78,6 +88,9 @@ export class GuideView implements AppView, GuideGridListener, ChannelBrowseListe
   private readonly toolbarElements: HTMLElement[];
   private lastFocusedToolbarElement: HTMLElement;
   private shownChannelIds: string[] = [];
+  private shownGuideRows: GuideRow[] = [];
+  private lastVisibleRowIndexAtPreviousCheck = 0;
+  private channelLoadCheckIntervalId: ReturnType<typeof setInterval> | null = null;
   private hasAppliedInitialFocus = false;
   private hasShownSignInExpiredDialog = false;
   private shownWindowStart = 0;
@@ -189,6 +202,10 @@ export class GuideView implements AppView, GuideGridListener, ChannelBrowseListe
     document.addEventListener("visibilitychange", this.onVisibilityChanged);
     this.rebuildGuideRows();
     this.scheduleGuideClockTick();
+    this.channelLoadCheckIntervalId = setInterval(
+      () => this.loadChannelsNearVisibleRows(),
+      CHANNEL_LOAD_CHECK_INTERVAL,
+    );
     this.onGuideVisible();
     void this.app.guideRepository.afterCachedGuideLoads().then(() => this.consumePendingPlaybackOutcome());
     if (this.hasAppliedInitialFocus) this.guideGridView.requestFocus();
@@ -205,6 +222,8 @@ export class GuideView implements AppView, GuideGridListener, ChannelBrowseListe
     this.guideLoadProblemOverlay.hide();
     if (this.guideClockTimeoutId !== null) clearTimeout(this.guideClockTimeoutId);
     this.guideClockTimeoutId = null;
+    if (this.channelLoadCheckIntervalId !== null) clearInterval(this.channelLoadCheckIntervalId);
+    this.channelLoadCheckIntervalId = null;
   }
 
   // TODO: Validate
@@ -366,6 +385,7 @@ export class GuideView implements AppView, GuideGridListener, ChannelBrowseListe
     this.guideGridView.playingEpisodeId = activePlayback?.playingEpisodeId ?? null;
     this.guideGridView.footerMessage = this.footerMessageFor(shownChannelList, orderedChannels.length > 0);
     this.guideGridView.emptyMessage = this.emptyGuideMessage(guideScope, searchQuery);
+    this.shownGuideRows = guideRows;
     this.guideGridView.setGuideRows(guideRows, windowStart);
 
     this.showLatestBrowsedChannel();
@@ -421,6 +441,15 @@ export class GuideView implements AppView, GuideGridListener, ChannelBrowseListe
       default:
         break;
     }
+    const waitingVideosStatus = guideRepository.waitingVideosStatus(channel.id);
+    let messageInsteadOfVideos: string | null = null;
+    if (waitingVideosStatus === "LOADING") {
+      messageInsteadOfVideos = "Loading episodes…";
+    } else if (waitingVideosStatus === "FAILED") {
+      messageInsteadOfVideos = "Couldn't load the episodes. Retrying…";
+    } else if (channel.videos.length === 0) {
+      messageInsteadOfVideos = "No episodes";
+    }
     return {
       channel,
       scheduledVideos: scheduleChannelVideos(
@@ -440,7 +469,8 @@ export class GuideView implements AppView, GuideGridListener, ChannelBrowseListe
       isFavorite: guideRepository.favoriteChannelIds.has(channel.id),
       channelStatusText,
       isLoadingMoreVideos: runningChannelAction === "LOAD_MORE_EPISODES",
-      messageInsteadOfVideos: channel.videos.length === 0 ? "No episodes" : null,
+      isWaitingForVideos: waitingVideosStatus !== null,
+      messageInsteadOfVideos,
     };
   }
 
@@ -820,6 +850,10 @@ export class GuideView implements AppView, GuideGridListener, ChannelBrowseListe
 
   // TODO: Validate
   onChannelLabelChosen(guideRow: GuideRow): void {
+    if (guideRow.isWaitingForVideos) {
+      this.showStatusMessage("This channel's episodes are still loading.");
+      return;
+    }
     const guideRepository = this.app.guideRepository;
     const channelId = guideRow.channel.id;
     // TODO: Validate
@@ -1043,6 +1077,34 @@ export class GuideView implements AppView, GuideGridListener, ChannelBrowseListe
   onNearLastRow(): void {
     const shownChannelList = this.shownChannelList(this.effectiveGuideScope(), this.searchInput.value.trim());
     if (shownChannelList !== null) this.app.guideRepository.loadMoreChannels(shownChannelList);
+  }
+
+  // TODO: Validate
+  /**
+   * Lists more channels well before the last listed one is reached, and loads the episodes of the channels on the
+   * screen and then of the ones after them. No episodes are loaded while the rows scroll by faster than the server can
+   * answer, so the rows the viewer stops at are loaded first.
+   *
+   * TODO: Warning: This docstring was AI generated.
+   */
+  private loadChannelsNearVisibleRows(): void {
+    if (document.visibilityState !== "visible") return;
+    const { firstVisibleRowIndex, lastVisibleRowIndex } = this.guideGridView.visibleRowRange();
+    const passedRowCount = Math.abs(lastVisibleRowIndex - this.lastVisibleRowIndexAtPreviousCheck);
+    this.lastVisibleRowIndexAtPreviousCheck = lastVisibleRowIndex;
+    const shownChannelList = this.shownChannelList(this.effectiveGuideScope(), this.searchInput.value.trim());
+    if (shownChannelList === null) return;
+    // A failed list is only retried when the viewer moves near its end, not on every check.
+    if (
+      shownChannelList.loadStatus === "IDLE" &&
+      this.shownGuideRows.length - lastVisibleRowIndex < CHANNELS_LISTED_AHEAD
+    ) {
+      this.app.guideRepository.loadMoreChannels(shownChannelList);
+    }
+    if (passedRowCount > FAST_SCROLL_ROWS_PER_CHECK) return;
+    this.app.guideRepository.loadNextWaitingVideos(
+      channelIdsInVideoLoadOrder(this.shownGuideRows, firstVisibleRowIndex, lastVisibleRowIndex),
+    );
   }
 
   // TODO: Validate

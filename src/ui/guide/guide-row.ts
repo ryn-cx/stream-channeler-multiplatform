@@ -15,6 +15,7 @@ export interface GuideRow {
   isFavorite: boolean;
   channelStatusText: string | null;
   isLoadingMoreVideos: boolean;
+  isWaitingForVideos: boolean;
   /** The text shown where the row's videos would be, or null when the row has videos. */
   messageInsteadOfVideos: string | null;
 }
@@ -47,4 +48,26 @@ export function guideWindowStart(now: number): number {
   const windowStart = new Date(now);
   windowStart.setMinutes(windowStart.getMinutes() < 30 ? 0 : 30, 0, 0);
   return windowStart.getTime();
+}
+
+// How many rows past the last visible one have their episodes loaded, before and after the viewer has scrolled past
+// the first page of 20 channels.
+const VIDEO_ROWS_AHEAD_BEFORE_SCROLLING = 40;
+const VIDEO_ROWS_AHEAD_WHILE_SCROLLING = 100;
+
+// TODO: Validate
+/**
+ * Returns the channels whose episodes should be loaded, most urgent first: the visible rows, then the rows after them.
+ *
+ * TODO: Warning: This docstring was AI generated.
+ */
+export function channelIdsInVideoLoadOrder(
+  guideRows: GuideRow[],
+  firstVisibleRowIndex: number,
+  lastVisibleRowIndex: number,
+): string[] {
+  const rowCountAhead = lastVisibleRowIndex < 20 ? VIDEO_ROWS_AHEAD_BEFORE_SCROLLING : VIDEO_ROWS_AHEAD_WHILE_SCROLLING;
+  return guideRows
+    .slice(firstVisibleRowIndex, lastVisibleRowIndex + 1 + rowCountAhead)
+    .map((guideRow) => guideRow.channel.id);
 }
