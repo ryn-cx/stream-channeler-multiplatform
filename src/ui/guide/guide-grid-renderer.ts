@@ -212,6 +212,9 @@ export class GuideGridRenderer {
     ) {
       this.drawLoadMoreVideosCell(rowIndex, guideRow, loadMoreVideosStartMinute, rowTop);
     }
+    if (guideRow.messageInsteadOfVideos !== null) {
+      this.drawMessageInsteadOfVideos(rowIndex, guideRow.messageInsteadOfVideos, rowTop);
+    }
     const dividerHeight = guideRow.isCurrentChannelRow ? this.metrics.focusStrokeWidthPx : 1;
     this.fillRect(
       guideRow.isCurrentChannelRow ? UiColors.ACCENT : UiColors.BORDER,
@@ -219,6 +222,32 @@ export class GuideGridRenderer {
       rowBottom - dividerHeight,
       this.drawState.viewWidth,
       rowBottom,
+    );
+  }
+
+  // TODO: Validate
+  private drawMessageInsteadOfVideos(rowIndex: number, messageInsteadOfVideos: string, rowTop: number): void {
+    const canvasContext = this.drawingContext;
+    if (rowIndex === this.drawState.focusedRowIndex && this.drawState.focusedVideoIndex === 0) {
+      this.strokeCellOutline(
+        {
+          left: this.metrics.channelColumnWidthPx,
+          top: rowTop,
+          right: this.drawState.viewWidth,
+          bottom: rowTop + this.drawState.rowHeightPx,
+        },
+        this.drawState.hasFocus ? UiColors.TEXT : UiColors.ACCENT,
+        this.metrics.focusStrokeWidthPx,
+      );
+    }
+    canvasContext.font = this.font(12, false);
+    canvasContext.fillStyle = UiColors.TEXT_MUTED;
+    canvasContext.textAlign = "left";
+    canvasContext.textBaseline = "middle";
+    canvasContext.fillText(
+      messageInsteadOfVideos,
+      this.metrics.channelColumnWidthPx + this.metrics.cellPaddingPx,
+      rowTop + this.drawState.rowHeightPx / 2,
     );
   }
 

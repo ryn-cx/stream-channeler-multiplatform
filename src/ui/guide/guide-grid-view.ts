@@ -761,6 +761,8 @@ function clamp(clampedValue: number, minimumValue: number, maximumValue: number)
 
 // TODO: Validate
 function videoIndexAtMinute(guideRow: GuideRow, minute: number): number {
+  // The message takes the place of the first video, so focus does not move to the channel label.
+  if (guideRow.messageInsteadOfVideos !== null) return 0;
   const scheduledVideos = guideRow.scheduledVideos;
   if (scheduledVideos.length === 0) return -1;
   const coveringVideoIndex = scheduledVideos.findIndex(
@@ -771,5 +773,6 @@ function videoIndexAtMinute(guideRow: GuideRow, minute: number): number {
 
 // TODO: Validate
 function lastFocusableVideoIndex(guideRow: GuideRow): number {
+  if (guideRow.messageInsteadOfVideos !== null) return 0;
   return guideRow.channel.hasMoreVideos ? guideRow.scheduledVideos.length : guideRow.scheduledVideos.length - 1;
 }

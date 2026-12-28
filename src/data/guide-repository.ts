@@ -928,7 +928,7 @@ export class GuideRepository {
             hasMoreVideos: channelVideosPage.hasMoreVideos,
             authorUsername: listItem.authorUsername,
           };
-          if (loadedChannel.videos.length > 0) channelLoadCallbacks.onChannelLoaded(loadedChannel);
+          channelLoadCallbacks.onChannelLoaded(loadedChannel);
           return loadedChannel;
         }),
       ),
@@ -944,7 +944,7 @@ export class GuideRepository {
         channelLoadCallbacks.onChannelFailed?.(listItem);
         return;
       }
-      if (channelLoadResult.value.videos.length > 0) loadedChannels.push(channelLoadResult.value);
+      loadedChannels.push(channelLoadResult.value);
     });
     if (failedListItemToError.size > 0) {
       const failedChannelNames = [...failedListItemToError.keys()].map(

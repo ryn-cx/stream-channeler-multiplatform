@@ -15,6 +15,8 @@ export interface GuideRow {
   isFavorite: boolean;
   channelStatusText: string | null;
   isLoadingMoreVideos: boolean;
+  /** The text shown where the row's videos would be, or null when the row has videos. */
+  messageInsteadOfVideos: string | null;
 }
 
 // TODO: Validate

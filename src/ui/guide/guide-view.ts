@@ -350,9 +350,7 @@ export class GuideView implements AppView, GuideGridListener, ChannelBrowseListe
     const searchQuery = this.searchInput.value.trim();
     const isShowFilterActive = guideRepository.channelSearchAndShowFilter.showFilterTitleId !== null;
     const shownChannelList = this.shownChannelList(guideScope, searchQuery);
-    const orderedChannels = (shownChannelList === null ? [] : guideRepository.channelsIn(shownChannelList)).filter(
-      (channel) => channel.videos.length > 0,
-    );
+    const orderedChannels = shownChannelList === null ? [] : guideRepository.channelsIn(shownChannelList);
     this.shownChannelIds = orderedChannels.map((channel) => channel.id);
     const activePlayback = preferences.activePlayback;
     const currentChannel = orderedChannels.find((channel) => channel.id === activePlayback?.channelId);
@@ -442,6 +440,7 @@ export class GuideView implements AppView, GuideGridListener, ChannelBrowseListe
       isFavorite: guideRepository.favoriteChannelIds.has(channel.id),
       channelStatusText,
       isLoadingMoreVideos: runningChannelAction === "LOAD_MORE_EPISODES",
+      messageInsteadOfVideos: channel.videos.length === 0 ? "No episodes" : null,
     };
   }
 
@@ -721,8 +720,9 @@ export class GuideView implements AppView, GuideGridListener, ChannelBrowseListe
     setShown(this.detailAiringTimeAndDurationText, false);
     setShown(this.detailSourceFaviconImage, false);
     this.app.imageLoader.loadInto(this.detailThumbnailImage, guideRow.scheduledVideos[0]?.video.thumbnailUrl ?? null);
-    this.detailActionHintText.textContent = guideRow.channelStatusText ?? "";
-    setShown(this.detailActionHintText, guideRow.channelStatusText !== null);
+    const actionHint = guideRow.channelStatusText ?? guideRow.messageInsteadOfVideos;
+    this.detailActionHintText.textContent = actionHint ?? "";
+    setShown(this.detailActionHintText, actionHint !== null);
     scrollTextIfOverflowing([this.detailTitleText, this.detailSubtitleText]);
   }
 
