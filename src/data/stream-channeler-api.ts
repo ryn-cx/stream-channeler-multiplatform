@@ -251,7 +251,6 @@ export class StreamChannelerApi {
     filterOptions: JsonObject[] = [],
     titleId: string | null = null,
     runsAutomaticRefresh = false,
-    includesVideos = true,
   ): Promise<ChannelListItem[]> {
     const minimumCount = guideScope === "PUBLIC" ? "1" : "0";
     const channelListQuery: [string, string][] = [
@@ -268,33 +267,43 @@ export class StreamChannelerApi {
       channelListQuery.push(["runs_automatic_refresh", "true"], ["automatic_refresh_opens_channel_list", "true"]);
     }
     const authorizationMode: AuthorizationMode = guideScope === "PUBLIC" ? "OPTIONAL" : "REQUIRED";
-    const channelListJson = await this.requestJson(
+    const channelListJson = await this.requestJson("GET", apiUrl("/channels", channelListQuery), authorizationMode);
+    return arrayOfObjects(requiredArray(channelListJson, "data")).map((channelJson) => ({
+      id: requiredString(channelJson, "id"),
+      name: optionalString(channelJson, "name"),
+      channelNumber: optionalNumber(channelJson, "channel_number"),
+      defaultOrder: optionalString(channelJson, "default_order"),
+      customName: optionalString(channelJson, "custom_name"),
+      customChannelNumber: optionalNumber(channelJson, "custom_channel_number"),
+      imageId: optionalString(channelJson, "image_id"),
+      authorUsername: optionalString(channelJson, "username"),
+    }));
+  }
+
+  // TODO: Validate
+  /**
+   * Returns the first page of each channel's episodes, in the order of the channel ids, or null for a channel the
+   * server could not order. The server uses the signed-in user's stored episode seeds when no seeds are given.
+   */
+  async fetchVideosOfChannels(
+    channelIds: string[],
+    episodeSeeds: number[] | null,
+  ): Promise<(GuideVideosPage | null)[]> {
+    const channelsEpisodesQuery: [string, string][] = [
+      ...channelIds.map((channelId): [string, string] => ["channel_ids", channelId]),
+      ...(episodeSeeds ?? []).map((episodeSeed): [string, string] => ["episode_seeds", String(episodeSeed)]),
+    ];
+    const channelsEpisodesJson = await this.requestJson(
       "GET",
-      apiUrl(includesVideos ? "/channels/with-episodes" : "/channels", channelListQuery),
-      authorizationMode,
+      apiUrl("/channels/episodes", channelsEpisodesQuery),
+      "OPTIONAL",
     );
-    const channelsJson = arrayOfObjects(requiredArray(channelListJson, "data"));
-    const channelIdToEpisodesJson = includesVideos ? requiredObject(channelListJson, "episodes") : {};
-    return channelsJson.map((channelJson) => {
-      const channelId = requiredString(channelJson, "id");
-      const bundledEpisodesJson = optionalObject(channelIdToEpisodesJson, channelId);
-      return {
-        id: channelId,
-        name: optionalString(channelJson, "name"),
-        channelNumber: optionalNumber(channelJson, "channel_number"),
-        defaultOrder: optionalString(channelJson, "default_order"),
-        customName: optionalString(channelJson, "custom_name"),
-        customChannelNumber: optionalNumber(channelJson, "custom_channel_number"),
-        imageId: optionalString(channelJson, "image_id"),
-        authorUsername: optionalString(channelJson, "username"),
-        bundledVideosPage:
-          bundledEpisodesJson === null
-            ? null
-            : {
-                videos: guideVideos(bundledEpisodesJson),
-                hasMoreVideos: requiredBoolean(bundledEpisodesJson, "has_more"),
-              },
-      };
+    const channelIdToEpisodesJson = requiredObject(channelsEpisodesJson, "episodes");
+    return channelIds.map((channelId) => {
+      const channelEpisodesJson = optionalObject(channelIdToEpisodesJson, channelId);
+      return channelEpisodesJson === null
+        ? null
+        : { videos: guideVideos(channelEpisodesJson), hasMoreVideos: requiredBoolean(channelEpisodesJson, "has_more") };
     });
   }
 

@@ -15,6 +15,8 @@ vi.mock("../../src/userscript/gm-values", () => ({
 }));
 
 const EMPTY_CHANNEL_NUMBER = 25;
+// The server answers null for this channel when it is asked for with others.
+const UNORDERED_CHANNEL_NUMBER = 27;
 
 // TODO: Validate
 function videosPageOf(channelNumber: number): GuideVideosPage {
@@ -26,24 +28,15 @@ function videosPageOf(channelNumber: number): GuideVideosPage {
 // TODO: Validate
 /** Returns a repository for a server with the given number of public channels, and the requests it sent. */
 function repositoryForChannels(channelCount: number, sentOrderSeeds: OrderSeeds | null) {
-  const channelListRequests: { offset: number; limit: number; includesVideos: boolean }[] = [];
+  const channelListRequests: { offset: number; limit: number }[] = [];
+  const channelsVideosRequests: { channelIds: string[]; episodeSeeds: number[] | null }[] = [];
   const channelVideosRequests: string[] = [];
-  const failingRequests = { failsWithVideos: false };
+  const failingRequests = { failsVideos: false };
   const api = {
     // TODO: Validate
-    fetchChannelList: async (
-      guideScope: string,
-      offset: number,
-      limit: number,
-      _channelOrderSeed: number | null,
-      _filterOptions: unknown[],
-      _titleId: string | null,
-      _runsAutomaticRefresh: boolean,
-      includesVideos = true,
-    ): Promise<ChannelListItem[]> => {
+    fetchChannelList: async (guideScope: string, offset: number, limit: number): Promise<ChannelListItem[]> => {
       if (guideScope !== "PUBLIC") return [];
-      channelListRequests.push({ offset, limit, includesVideos });
-      if (includesVideos && failingRequests.failsWithVideos) throw new Error("The server did not answer");
+      channelListRequests.push({ offset, limit });
       return Array.from({ length: Math.max(0, Math.min(limit, channelCount - offset)) }, (_, itemIndex) => ({
         id: `channel-${offset + itemIndex}`,
         name: `Channel ${offset + itemIndex}`,
@@ -53,8 +46,17 @@ function repositoryForChannels(channelCount: number, sentOrderSeeds: OrderSeeds 
         customChannelNumber: null,
         imageId: null,
         authorUsername: null,
-        bundledVideosPage: includesVideos ? videosPageOf(offset + itemIndex) : null,
       }));
+    },
+    // TODO: Validate
+    fetchVideosOfChannels: async (channelIds: string[], episodeSeeds: number[] | null) => {
+      channelsVideosRequests.push({ channelIds, episodeSeeds });
+      if (failingRequests.failsVideos) throw new Error("The server did not answer");
+      return channelIds.map((channelId) =>
+        channelId === `channel-${UNORDERED_CHANNEL_NUMBER}`
+          ? null
+          : videosPageOf(Number(channelId.replace("channel-", ""))),
+      );
     },
     // TODO: Validate
     fetchChannelVideos: async (channelId: string) => {
@@ -70,27 +72,37 @@ function repositoryForChannels(channelCount: number, sentOrderSeeds: OrderSeeds 
     loadLocalSeeds: () => sentOrderSeeds,
   } as unknown as LocalAppStorage;
   const repository = new GuideRepository(api, preferences, {} as AccountSettingsRepository);
-  return { repository, channelListRequests, channelVideosRequests, failingRequests };
+  return { repository, channelListRequests, channelsVideosRequests, channelVideosRequests, failingRequests };
 }
 
 // TODO: Validate
-async function publicListWithNamesLoaded(repository: GuideRepository): Promise<PagedChannelList> {
+async function refreshedPublicList(repository: GuideRepository): Promise<PagedChannelList> {
   repository.refresh();
   await vi.waitFor(() => expect(repository.isRefreshing).toBe(false));
   const publicChannelList = repository.guideChannelList("PUBLIC");
   if (publicChannelList === null) throw new Error("The public list was not loaded");
-  repository.loadMoreChannels(publicChannelList);
-  await vi.waitFor(() => expect(publicChannelList.loadStatus).not.toBe("LOADING"));
   return publicChannelList;
+}
+
+// TODO: Validate
+function channelIdsBetween(firstChannelNumber: number, lastChannelNumber: number): string[] {
+  return Array.from(
+    { length: lastChannelNumber - firstChannelNumber + 1 },
+    (_, itemIndex) => `channel-${firstChannelNumber + itemIndex}`,
+  );
 }
 
 describe("GuideRepository", () => {
   it("lists channel names first and loads the episodes of the wanted channels as a group", async () => {
-    const { repository, channelListRequests, channelVideosRequests } = repositoryForChannels(230, null);
-    const publicChannelList = await publicListWithNamesLoaded(repository);
-    expect(channelListRequests).toEqual([
-      { offset: 0, limit: 20, includesVideos: true },
-      { offset: 0, limit: 200, includesVideos: false },
+    const { repository, channelListRequests, channelsVideosRequests, channelVideosRequests } = repositoryForChannels(
+      230,
+      null,
+    );
+    const publicChannelList = await refreshedPublicList(repository);
+    expect(channelListRequests).toEqual([{ offset: 0, limit: 200 }]);
+    expect(channelsVideosRequests).toEqual([
+      { channelIds: channelIdsBetween(0, 9), episodeSeeds: null },
+      { channelIds: channelIdsBetween(10, 19), episodeSeeds: null },
     ]);
     expect(repository.channelsIn(publicChannelList)).toHaveLength(200);
     expect(repository.waitingVideosStatus("channel-19")).toBeNull();
@@ -98,8 +110,10 @@ describe("GuideRepository", () => {
 
     repository.loadNextWaitingVideos(["channel-19", "channel-23"]);
     await vi.waitFor(() => expect(repository.waitingVideosStatus("channel-23")).toBeNull());
-    expect(channelListRequests.at(-1)).toEqual({ offset: 20, limit: 10, includesVideos: true });
-    expect(channelVideosRequests).toEqual([]);
+    expect(channelsVideosRequests.at(-1)).toEqual({ channelIds: channelIdsBetween(20, 29), episodeSeeds: null });
+    // The channel the server could not order with the others is asked for on its own.
+    expect(channelVideosRequests).toEqual(["channel-27"]);
+    expect(repository.findChannel("channel-27")?.videos).toHaveLength(1);
     expect(repository.findChannel("channel-29")?.videos).toHaveLength(1);
     expect(repository.waitingVideosStatus("channel-30")).toBe("LOADING");
     // The channel without episodes stays listed.
@@ -108,40 +122,56 @@ describe("GuideRepository", () => {
 
     repository.loadMoreChannels(publicChannelList);
     await vi.waitFor(() => expect(publicChannelList.loadStatus).toBe("EXHAUSTED"));
+    expect(channelListRequests.at(-1)).toEqual({ offset: 200, limit: 200 });
     expect(repository.channelsIn(publicChannelList)).toHaveLength(230);
   });
 
-  it("loads each channel's episodes with its own seed when the viewer has shuffled them signed out", async () => {
-    const { repository, channelListRequests, channelVideosRequests } = repositoryForChannels(40, {
+  it("sends each channel's own seed when the viewer has shuffled them signed out", async () => {
+    const { repository, channelsVideosRequests, channelVideosRequests } = repositoryForChannels(40, {
       minimumEpisodeOrderSeed: 3,
       channelOrderSeed: 1,
-      channelIdToEpisodeOrderSeed: {},
+      channelIdToEpisodeOrderSeed: { "channel-31": 5 },
     });
-    await publicListWithNamesLoaded(repository);
-    channelVideosRequests.length = 0;
-    const channelListRequestCount = channelListRequests.length;
+    await refreshedPublicList(repository);
     repository.loadNextWaitingVideos(["channel-30"]);
     await vi.waitFor(() => expect(repository.waitingVideosStatus("channel-30")).toBeNull());
-    expect(channelVideosRequests).toHaveLength(10);
-    expect(channelListRequests).toHaveLength(channelListRequestCount);
+    expect(channelsVideosRequests.at(-1)).toEqual({
+      channelIds: channelIdsBetween(30, 39),
+      episodeSeeds: [3, 5, 3, 3, 3, 3, 3, 3, 3, 3],
+    });
+    expect(channelVideosRequests).toEqual([]);
   });
 
   it("keeps channels listed and retries them after a pause when their episodes can't be loaded", async () => {
-    const { repository, channelListRequests, failingRequests } = repositoryForChannels(40, null);
-    const publicChannelList = await publicListWithNamesLoaded(repository);
-    failingRequests.failsWithVideos = true;
+    const { repository, channelsVideosRequests, failingRequests } = repositoryForChannels(40, null);
+    const publicChannelList = await refreshedPublicList(repository);
+    failingRequests.failsVideos = true;
     repository.loadNextWaitingVideos(["channel-30"]);
     await vi.waitFor(() => expect(repository.waitingVideosStatus("channel-30")).toBe("FAILED"));
     expect(repository.channelsIn(publicChannelList)).toHaveLength(40);
 
-    failingRequests.failsWithVideos = false;
-    const channelListRequestCount = channelListRequests.length;
+    failingRequests.failsVideos = false;
+    const channelsVideosRequestCount = channelsVideosRequests.length;
     await Promise.resolve();
     repository.loadNextWaitingVideos(["channel-30"]);
-    expect(channelListRequests).toHaveLength(channelListRequestCount);
+    expect(channelsVideosRequests).toHaveLength(channelsVideosRequestCount);
     const dateNow = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 3_001);
     repository.loadNextWaitingVideos(["channel-30"]);
     await vi.waitFor(() => expect(repository.findChannel("channel-30")?.videos).toHaveLength(1));
     dateNow.mockRestore();
+  });
+
+  it("lists the channels as failed when the first refresh can't load their episodes", async () => {
+    const { repository, failingRequests } = repositoryForChannels(40, null);
+    failingRequests.failsVideos = true;
+    const publicChannelList = await refreshedPublicList(repository);
+    expect(repository.channelsIn(publicChannelList)).toHaveLength(40);
+    expect(repository.waitingVideosStatus("channel-0")).toBe("FAILED");
+    expect(repository.waitingVideosStatus("channel-20")).toBe("LOADING");
+    expect(repository.guideLoadProblems).toHaveLength(1);
+
+    failingRequests.failsVideos = false;
+    repository.loadNextWaitingVideos(["channel-0"]);
+    await vi.waitFor(() => expect(repository.findChannel("channel-0")?.videos).toHaveLength(1));
   });
 });

@@ -82,7 +82,6 @@ export interface ChannelListItem {
   customChannelNumber: number | null;
   imageId: string | null;
   authorUsername: string | null;
-  bundledVideosPage: GuideVideosPage | null;
 }
 
 export type WaitingVideosStatus = "LOADING" | "FAILED";
