@@ -66,6 +66,13 @@ export interface GuideVideosPage {
   hasMoreVideos: boolean;
 }
 
+/** A saved channel order that a browsed channel's episodes can be shown in. */
+export interface ChannelOrderChoice {
+  id: string;
+  name: string | null;
+  icon: string | null;
+}
+
 export interface ChannelListItem {
   id: string;
   name: string | null;

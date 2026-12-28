@@ -18,6 +18,7 @@ import {
 import {
   type AutomaticRefreshResult,
   type ChannelListItem,
+  type ChannelOrderChoice,
   type ChannelRefreshSettings,
   channelRefreshSettingsJson,
   type DeviceSignInCode,
@@ -39,6 +40,8 @@ export const API_ORIGIN = "https://api.streamchanneler.com";
 const WEBSITE_ORIGIN = "https://streamchanneler.com";
 const WEBSITE_ASSETS_PATH = "/assets/";
 const REQUEST_TIMEOUT = 30_000;
+// The most saved channel orders read at once. Users save far fewer than this.
+const OWNED_CHANNEL_ORDER_LIMIT = 100;
 
 // TODO: Validate
 export class ApiException extends Error {
@@ -319,6 +322,57 @@ export class StreamChannelerApi {
   }
 
   // TODO: Validate
+  /**
+   * Returns a page of a channel's episodes in the given channel order instead of the channel's default order. The
+   * server keeps this order apart from the default one, so the guide's episodes do not change.
+   */
+  async fetchChannelVideosInChannelOrder(
+    channelId: string,
+    channelOrderId: string,
+    episodeSeed: number | null,
+    videoOffset: number,
+    videoLimit: number,
+  ): Promise<GuideVideosPage> {
+    const channelOrderVideosQuery: [string, string][] = [
+      ["orderPresetId", channelOrderId],
+      ["limit", String(videoLimit)],
+      ["offset", String(videoOffset)],
+    ];
+    if (episodeSeed !== null) channelOrderVideosQuery.push(["randomSeed", String(episodeSeed)]);
+    channelOrderVideosQuery.push(["userCurrentTime", localTimeWithOffset(new Date())]);
+    const channelEpisodesJson = await this.requestJson(
+      "GET",
+      apiUrl(`/channels/${encodeURIComponent(channelId)}/episodes`, channelOrderVideosQuery),
+      "OPTIONAL",
+    );
+    return {
+      videos: guideVideos(channelEpisodesJson),
+      hasMoreVideos: requiredBoolean(channelEpisodesJson, "has_more"),
+    };
+  }
+
+  // TODO: Validate
+  /** Returns the website's suggested channel orders. The request does not need a signed-in account. */
+  async fetchFeaturedChannelOrders(): Promise<ChannelOrderChoice[]> {
+    const featuredChannelOrdersResponseText = await this.request("GET", apiUrl("/channel-orders/featured"), "NONE");
+    return arrayOfObjects(parseJsonArray(featuredChannelOrdersResponseText)).map(channelOrderChoiceFromJson);
+  }
+
+  // TODO: Validate
+  /** Returns the channel orders the signed-in user saved, oldest first. */
+  async fetchOwnedChannelOrders(): Promise<ChannelOrderChoice[]> {
+    const ownedChannelOrdersJson = await this.requestJson(
+      "GET",
+      apiUrl("/channel-orders", [
+        ["scope", "owned"],
+        ["limit", String(OWNED_CHANNEL_ORDER_LIMIT)],
+      ]),
+      "REQUIRED",
+    );
+    return arrayOfObjects(requiredArray(ownedChannelOrdersJson, "data")).map(channelOrderChoiceFromJson);
+  }
+
+  // TODO: Validate
   async advanceChannelEpisodeSeeds(channelIds: string[]): Promise<void> {
     await this.request("POST", apiUrl("/users/me/episode-seeds/channels/advance"), "REQUIRED", {
       body: JSON.stringify({ channel_ids: channelIds }),
@@ -531,6 +585,15 @@ function secretVaultFromJson(secretVaultJson: unknown): SecretVault {
     password_wrapped_secrets_key: requiredString(secretVaultJson, "password_wrapped_secrets_key"),
     encrypted_secrets: requiredString(secretVaultJson, "encrypted_secrets"),
     revision: requiredNumber(secretVaultJson, "revision"),
+  };
+}
+
+// TODO: Validate
+function channelOrderChoiceFromJson(channelOrderJson: JsonObject): ChannelOrderChoice {
+  return {
+    id: requiredString(channelOrderJson, "id"),
+    name: optionalString(channelOrderJson, "name"),
+    icon: optionalString(channelOrderJson, "icon"),
   };
 }
 

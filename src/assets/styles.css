@@ -819,6 +819,14 @@ body {
 }
 
 /* TODO: Validate */
+/* The author line's bottom margin already separates the header from the buttons, so this line sits up against it. */
+.channel-browse-order {
+  margin: -0.75rem 0 1rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+/* TODO: Validate */
 .channel-browse-actions {
   display: flex;
   gap: 0.5rem;

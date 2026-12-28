@@ -13,6 +13,7 @@ export interface ChannelBrowseListener {
   onBrowsedVideoMenuRequested(channel: GuideChannel, video: GuideVideo): void;
   onBrowsedVideosNearEnd(channel: GuideChannel): void;
   onBrowsedChannelShuffleEpisodesChosen(channel: GuideChannel): void;
+  onBrowsedChannelReorderEpisodesChosen(channel: GuideChannel): void;
   onBrowsedChannelRefreshEpisodesChosen(channel: GuideChannel): void;
   onChannelBrowseClosed(): void;
 }
@@ -33,7 +34,9 @@ export class ChannelBrowseView {
   readonly rootElement: HTMLDivElement;
   private readonly channelNameText: HTMLElement;
   private readonly channelAuthorText: HTMLElement;
+  private readonly channelOrderText: HTMLElement;
   private readonly shuffleEpisodesButton: HTMLButtonElement;
+  private readonly reorderEpisodesButton: HTMLButtonElement;
   private readonly refreshEpisodesButton: HTMLButtonElement;
   private readonly episodeRowsList: HTMLDivElement;
   private shownChannelValue: GuideChannel | null = null;
@@ -49,18 +52,29 @@ export class ChannelBrowseView {
     this.rootElement.hidden = true;
     this.channelNameText = textLabel("", "channel-browse-name");
     this.channelAuthorText = textLabel("", "channel-browse-author");
+    this.channelOrderText = textLabel("", "channel-browse-order");
+    this.channelOrderText.hidden = true;
     this.shuffleEpisodesButton = actionButton("Shuffle Episodes", () => {
       if (this.shownChannelValue !== null) this.listener.onBrowsedChannelShuffleEpisodesChosen(this.shownChannelValue);
+    });
+    this.reorderEpisodesButton = actionButton("Reorder Episodes", () => {
+      if (this.shownChannelValue !== null) this.listener.onBrowsedChannelReorderEpisodesChosen(this.shownChannelValue);
     });
     this.refreshEpisodesButton = actionButton("Refresh Episodes", () => {
       if (this.shownChannelValue !== null) this.listener.onBrowsedChannelRefreshEpisodesChosen(this.shownChannelValue);
     });
     const channelActionButtonRow = document.createElement("div");
     channelActionButtonRow.className = "channel-browse-actions";
-    channelActionButtonRow.append(this.shuffleEpisodesButton, this.refreshEpisodesButton);
+    channelActionButtonRow.append(this.shuffleEpisodesButton, this.refreshEpisodesButton, this.reorderEpisodesButton);
     this.episodeRowsList = document.createElement("div");
     this.episodeRowsList.className = "channel-browse-list";
-    this.rootElement.append(this.channelNameText, this.channelAuthorText, channelActionButtonRow, this.episodeRowsList);
+    this.rootElement.append(
+      this.channelNameText,
+      this.channelAuthorText,
+      this.channelOrderText,
+      channelActionButtonRow,
+      this.episodeRowsList,
+    );
   }
 
   // TODO: Validate
@@ -71,6 +85,7 @@ export class ChannelBrowseView {
   // TODO: Validate
   show(channel: GuideChannel, shownEpisodeTitleChoice: EpisodeTitleChoice, showsRefreshEpisodesButton: boolean): void {
     this.shownChannelValue = null;
+    this.showChannelOrderLabel(null);
     // Refreshing a channel's episodes needs an account, like the guide's channel menu.
     setShown(this.refreshEpisodesButton, showsRefreshEpisodesButton);
     this.shownVideos = [];
@@ -84,9 +99,17 @@ export class ChannelBrowseView {
   // TODO: Validate
   hide(): void {
     this.rootElement.hidden = true;
+    this.showChannelOrderLabel(null);
     this.shownChannelValue = null;
     this.shownVideos = [];
     this.episodeRowsList.replaceChildren();
+  }
+
+  // TODO: Validate
+  /** Shows which channel order the episodes are in, or hides the line while they are in the channel's default order. */
+  showChannelOrderLabel(channelOrderLabel: string | null): void {
+    this.channelOrderText.textContent = channelOrderLabel === null ? "" : `In ${channelOrderLabel} order`;
+    setShown(this.channelOrderText, channelOrderLabel !== null);
   }
 
   // TODO: Validate
@@ -209,7 +232,7 @@ export class ChannelBrowseView {
 
   // TODO: Validate
   private shownChannelActionButtons(): HTMLButtonElement[] {
-    return [this.shuffleEpisodesButton, this.refreshEpisodesButton].filter(
+    return [this.shuffleEpisodesButton, this.refreshEpisodesButton, this.reorderEpisodesButton].filter(
       (channelActionButton) => !channelActionButton.hidden,
     );
   }

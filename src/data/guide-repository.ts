@@ -489,6 +489,16 @@ export class GuideRepository {
   }
 
   // TODO: Validate
+  /**
+   * Returns the episode seed the guide sends for the channel's episodes, or null when the server reads the signed-in
+   * user's stored seed instead.
+   */
+  episodeSeedToSend(channelId: string): number | null {
+    const sentOrderSeeds = this.orderSeedsToSend();
+    return sentOrderSeeds === null ? null : episodeSeedForChannel(sentOrderSeeds, channelId);
+  }
+
+  // TODO: Validate
   resortChannels(channelIds: string[]): void {
     const isSignedIn = this.preferences.isSignedIn;
     this.runChannelEpisodesAction(channelIds, "RESORT", async (channelsToResort) => {
@@ -1027,7 +1037,7 @@ function loadsMorePageToFindNextVideoOfSameShow(channel: GuideChannel, episodeId
 }
 
 // TODO: Validate
-function withLocallyWatchedVideos(videos: GuideVideo[], watchedEpisodeIds: Set<string>): GuideVideo[] {
+export function withLocallyWatchedVideos(videos: GuideVideo[], watchedEpisodeIds: Set<string>): GuideVideo[] {
   return videos.map((video) => (watchedEpisodeIds.has(video.episodeId) ? { ...video, watched: true } : video));
 }
 

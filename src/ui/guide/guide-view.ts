@@ -1,13 +1,16 @@
 // TODO: Validate
 
+import { BrowsedChannelOrder, channelOrderLabel } from "../../data/browsed-channel-order";
 import {
   type DetailPanelEpisodeTitleLines,
   type DetailPanelTitleLine,
   detailPanelEpisodeTitleLines,
   guideButtonEpisodeTitles,
 } from "../../data/episode-titles";
+import { describeLoadError } from "../../data/load-errors";
 import type { StoredValueKey } from "../../data/local-app-storage";
 import {
+  type ChannelOrderChoice,
   type ChannelRefreshSettings,
   formatChannelNumber,
   type GuideChannel,
@@ -50,6 +53,8 @@ export class GuideView implements AppView, GuideGridListener, ChannelBrowseListe
   private readonly app: StreamChannelerApp;
   private readonly guideGridView: GuideGridView;
   private readonly channelBrowseView: ChannelBrowseView;
+  /** The order the browsed channel's episodes are shown in, or null while they are in the channel's default order. */
+  private browsedChannelOrder: BrowsedChannelOrder | null = null;
   private readonly detailThumbnailImage: HTMLImageElement;
   private readonly detailChannelNameText: HTMLDivElement;
   private readonly detailTitleText: HTMLDivElement;
@@ -365,15 +370,7 @@ export class GuideView implements AppView, GuideGridListener, ChannelBrowseListe
     this.guideGridView.emptyMessage = this.emptyGuideMessage(guideScope, searchQuery);
     this.guideGridView.setGuideRows(guideRows, windowStart);
 
-    const browsedChannel = this.channelBrowseView.shownChannel;
-    if (browsedChannel !== null) {
-      const latestBrowsedChannel = guideRepository.findChannel(browsedChannel.id);
-      if (latestBrowsedChannel === null) {
-        this.onChannelBrowseClosed();
-      } else if (latestBrowsedChannel !== browsedChannel) {
-        this.channelBrowseView.showChannel(latestBrowsedChannel, preferences.episodeTitleChoice);
-      }
-    }
+    this.showLatestBrowsedChannel();
 
     if (guideRepository.isRefreshing) {
       this.refreshButton.textContent = "Refreshing…";
@@ -805,7 +802,7 @@ export class GuideView implements AppView, GuideGridListener, ChannelBrowseListe
 
   // TODO: Validate
   private showChannelsWithShow(titleId: string, showName: string): void {
-    if (this.channelBrowseView.shownChannel !== null) this.channelBrowseView.hide();
+    if (this.channelBrowseView.shownChannel !== null) this.hideChannelBrowse();
     if (this.searchInput.value.length > 0) {
       this.searchInput.value = "";
       // Setting the value from code does not fire an input event, so the search is cleared here the way typing would.
@@ -829,12 +826,14 @@ export class GuideView implements AppView, GuideGridListener, ChannelBrowseListe
     const showFailure = (failureMessage: string) => this.showErrorPopup(failureMessage);
     const browseChannelMenuItem: MenuItem = {
       label: "Browse Channel",
-      action: () =>
+      action: () => {
+        this.stopBrowsedChannelOrder();
         this.channelBrowseView.show(
           guideRow.channel,
           this.app.preferences.episodeTitleChoice,
           this.app.preferences.isSignedIn,
-        ),
+        );
+      },
     };
     if (!this.app.preferences.isSignedIn) {
       showActionMenu(this.app.remoteInput, guideRow.channel.name ?? "Untitled channel", [
@@ -870,23 +869,150 @@ export class GuideView implements AppView, GuideGridListener, ChannelBrowseListe
 
   // TODO: Validate
   onBrowsedVideosNearEnd(channel: GuideChannel): void {
+    if (this.browsedChannelOrder !== null) {
+      this.browsedChannelOrder.loadMore();
+      return;
+    }
     this.app.guideRepository.loadMoreVideos(channel.id);
   }
 
   // TODO: Validate
   onBrowsedChannelShuffleEpisodesChosen(channel: GuideChannel): void {
+    // A chosen order is only shown in the browse view, so shuffling it leaves the guide's order as it was.
+    if (this.browsedChannelOrder !== null) {
+      this.browsedChannelOrder.shuffle();
+      return;
+    }
     this.app.guideRepository.resortChannels([channel.id]);
+  }
+
+  // TODO: Validate
+  onBrowsedChannelReorderEpisodesChosen(channel: GuideChannel): void {
+    void this.showChannelOrderMenu(channel);
   }
 
   // TODO: Validate
   onBrowsedChannelRefreshEpisodesChosen(channel: GuideChannel): void {
     this.app.guideRepository.checkChannelsForNewEpisodes([channel.id]);
+    if (this.browsedChannelOrder !== null) void this.browsedChannelOrder.checkForNewEpisodes();
   }
 
   // TODO: Validate
   onChannelBrowseClosed(): void {
-    this.channelBrowseView.hide();
+    this.hideChannelBrowse();
     this.guideGridView.requestFocus();
+  }
+
+  // TODO: Validate
+  /** Closes the browse view and drops its chosen order, so the channel opens in its default order next time. */
+  private hideChannelBrowse(): void {
+    this.stopBrowsedChannelOrder();
+    this.channelBrowseView.hide();
+  }
+
+  // TODO: Validate
+  private stopBrowsedChannelOrder(): void {
+    this.browsedChannelOrder?.stop();
+    this.browsedChannelOrder = null;
+  }
+
+  // TODO: Validate
+  /**
+   * Shows the browsed channel with the guide's latest channel details. Its episodes are the guide's, or the chosen
+   * order's episodes while an order is chosen. Closes the browse view when the guide no longer has the channel.
+   */
+  private showLatestBrowsedChannel(): void {
+    const browsedChannel = this.channelBrowseView.shownChannel;
+    if (browsedChannel === null) return;
+    const latestBrowsedChannel = this.app.guideRepository.findChannel(browsedChannel.id);
+    if (latestBrowsedChannel === null) {
+      this.onChannelBrowseClosed();
+      return;
+    }
+    const episodeTitleChoice = this.app.preferences.episodeTitleChoice;
+    const browsedChannelOrder = this.browsedChannelOrder;
+    if (browsedChannelOrder === null) {
+      if (latestBrowsedChannel !== browsedChannel) {
+        this.channelBrowseView.showChannel(latestBrowsedChannel, episodeTitleChoice);
+      }
+      return;
+    }
+    browsedChannelOrder.updateWatchStates(latestBrowsedChannel.videos);
+    this.channelBrowseView.showChannel(
+      {
+        ...latestBrowsedChannel,
+        videos: browsedChannelOrder.videos,
+        hasMoreVideos: browsedChannelOrder.hasMoreVideos,
+      },
+      episodeTitleChoice,
+    );
+  }
+
+  // TODO: Validate
+  /**
+   * Shows a menu of the website's suggested channel orders and, when signed in, the user's saved channel orders. The
+   * chosen order is only used for the browse view's episodes.
+   */
+  private async showChannelOrderMenu(channel: GuideChannel): Promise<void> {
+    const api = this.app.api;
+    let featuredChannelOrders: ChannelOrderChoice[];
+    let ownedChannelOrders: ChannelOrderChoice[];
+    try {
+      [featuredChannelOrders, ownedChannelOrders] = await Promise.all([
+        api.fetchFeaturedChannelOrders(),
+        this.app.preferences.isSignedIn ? api.fetchOwnedChannelOrders() : Promise.resolve([]),
+      ]);
+    } catch (channelOrdersError) {
+      this.showErrorPopup(`Couldn't load the channel orders: ${describeLoadError(channelOrdersError)}.`);
+      return;
+    }
+    // The browse view may have closed or moved to another channel while the orders loaded.
+    if (this.channelBrowseView.shownChannel?.id !== channel.id) return;
+    const chosenChannelOrderId = this.browsedChannelOrder?.channelOrder.id ?? null;
+    // TODO: Validate
+    const markedLabel = (menuLabel: string, isChosen: boolean) => (isChosen ? `${menuLabel} ✓` : menuLabel);
+    const channelOrderMenuItems: MenuItem[] = [
+      {
+        label: markedLabel("Channel's Default Order", chosenChannelOrderId === null),
+        action: () => this.showBrowsedChannelInDefaultOrder(),
+      },
+      ...ownedChannelOrders.map((ownedChannelOrder) => ({
+        label: markedLabel(channelOrderLabel(ownedChannelOrder), ownedChannelOrder.id === chosenChannelOrderId),
+        action: () => this.showBrowsedChannelInChannelOrder(channel, ownedChannelOrder),
+      })),
+      ...featuredChannelOrders.map((featuredChannelOrder) => ({
+        label: markedLabel(channelOrderLabel(featuredChannelOrder), featuredChannelOrder.id === chosenChannelOrderId),
+        action: () => this.showBrowsedChannelInChannelOrder(channel, featuredChannelOrder),
+      })),
+    ];
+    showActionMenu(this.app.remoteInput, "Reorder Episodes", channelOrderMenuItems);
+  }
+
+  // TODO: Validate
+  private showBrowsedChannelInDefaultOrder(): void {
+    if (this.browsedChannelOrder === null) return;
+    this.stopBrowsedChannelOrder();
+    this.channelBrowseView.showChannelOrderLabel(null);
+    this.showLatestBrowsedChannel();
+  }
+
+  // TODO: Validate
+  /** Loads the browsed channel's episodes in the chosen order. The guide keeps the channel's default order. */
+  private showBrowsedChannelInChannelOrder(channel: GuideChannel, chosenChannelOrder: ChannelOrderChoice): void {
+    if (this.channelBrowseView.shownChannel?.id !== channel.id) return;
+    this.stopBrowsedChannelOrder();
+    const browsedChannelOrder = new BrowsedChannelOrder(
+      this.app.api,
+      channel.id,
+      chosenChannelOrder,
+      this.app.guideRepository.episodeSeedToSend(channel.id),
+      () => this.app.preferences.readWatchedEpisodeIds(),
+      () => this.showLatestBrowsedChannel(),
+      (failureMessage) => this.showErrorPopup(failureMessage),
+    );
+    this.browsedChannelOrder = browsedChannelOrder;
+    this.channelBrowseView.showChannelOrderLabel(channelOrderLabel(chosenChannelOrder));
+    browsedChannelOrder.reload();
   }
 
   // TODO: Validate
